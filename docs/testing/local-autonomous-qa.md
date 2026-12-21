@@ -1,10 +1,10 @@
 # Local-first transition notice
 
-The v2 source of truth is [local-first-ticket-contract-v2.md](local-first-ticket-contract-v2.md). Where historical text below conflicts, the six-section ticket and changed-boundary test selection supersede it. Protected GitHub staging checks still apply until migrated; do not fake them.
+The v2 source of truth is [local-first-ticket-contract-v2.md](local-first-ticket-contract-v2.md). Where historical text below conflicts, the Linear ticket and changed-boundary test selection supersede it. Protected GitHub staging checks still apply until migrated; do not fake them.
 
 # Local autonomous QA
 
-Every implementation session starts with the six-section ticket, not a universal environment bootstrap. Start only the services required by the ticket's exact testing list. Use `pnpm qa:doctor --fix` to diagnose or repair a proven environment fault; do not start Docker, Supabase, browsers or WebKit for logic-only work.
+Every implementation session starts with the Linear ticket, not a universal environment bootstrap. Start only the services required by the ticket's exact testing list. Use `pnpm qa:doctor --fix` to diagnose or repair a proven environment fault; do not start Docker, Supabase, browsers or WebKit for logic-only work.
 
 `pnpm qa:local` remains the **full isolated browser regression** command. It creates a private Supabase project with a unique project ID and ports, starts a loopback Next.js app on a free port, and runs the requested Playwright projects (Chromium and WebKit when no project filter is supplied). Use it when the impact router selects browser proof, for explicit full regression, or when debugging genuinely crosses the browser/application boundary. It is no longer a mandatory pre-PR tax for backend, release-script, DB-only or other unrelated changes.
 

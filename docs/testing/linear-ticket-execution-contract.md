@@ -1,5 +1,3 @@
-# Historical v1 execution contract — retired for newly authored tickets
+# Small ticket delivery
 
-The previous readback-first, staging-per-ticket workflow is being replaced by docs/testing/local-first-ticket-contract-v2.md and docs/testing/linear-ticket-template-v2.md.
-
-Old readback records remain accessible in Git history. Do not generate new ones. The v2 GitHub ruleset and production release transition is NOT complete, so actual existing required checks must still pass until separately migrated and verified.
+Follow [the active queue and acceptance rules](../../AGENTS.md) and [batch release procedure](release-promotion.md). Start with the next unblocked Todo ticket. Use [the ticket template](linear-ticket-template-v2.md) when splitting work. Historical controller, risk automation and per-ticket staging proposals are retired.
