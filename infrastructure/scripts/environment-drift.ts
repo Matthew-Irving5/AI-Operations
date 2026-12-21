@@ -254,6 +254,20 @@ function databasePublicType(sourceText: string, metadata: ColumnTypeMetadata[]):
     const [parentSection, parentFunction] = path;
     const functionTable = parentSection === 'Functions' ? setofTable(node) : undefined;
     const members = [...node.members]
+      // Newer hosted generators explicitly mark the absence of computed fields.
+      // Keep populated metadata and any real column with this name in the comparison.
+      .filter(
+        (member) =>
+          !(
+            path.length === 2 &&
+            (parentSection === 'Tables' || parentSection === 'Views') &&
+            ts.isPropertySignature(member) &&
+            propertyName(member) === 'ComputedFields' &&
+            !member.questionToken &&
+            !member.modifiers?.length &&
+            member.type?.kind === ts.SyntaxKind.NeverKeyword
+          ),
+      )
       .sort((left, right) => {
         const leftName = ts.isPropertySignature(left) ? propertyName(left) : print(left);
         const rightName = ts.isPropertySignature(right) ? propertyName(right) : print(right);

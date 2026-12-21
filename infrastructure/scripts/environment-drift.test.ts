@@ -109,6 +109,29 @@ test('generated database types normalize only catalog-proven generator differenc
 
   assert.equal(generatedTypesMatch(generated, checkedIn, metadata), true);
   assert.equal(generatedTypesMatch(generated, checkedIn, []), false);
+  const marker = 'ComputedFields: never;';
+  const next = generated.replace('records: {', `records: { ${marker}`);
+  assert.equal(generatedTypesMatch(next, checkedIn, metadata), true);
+  assert.equal(generatedTypesMatch(checkedIn, next, metadata), true);
+  const view = (field: string) =>
+    generated.replace('Views: {};', `Views: { summary: { Row: {}; ${field} } };`);
+  assert.equal(generatedTypesMatch(view(marker), view(''), metadata), true);
+  for (const actual of [
+    'ComputedFields: { total: number };',
+    'ComputedFields?: never;',
+    'Other: never;',
+  ]) {
+    assert.equal(generatedTypesMatch(next.replace(marker, actual), checkedIn, metadata), false);
+    assert.equal(generatedTypesMatch(view(actual), view(''), metadata), false);
+  }
+  const column = generated.replace('Row: {', `Row: { ${marker}`);
+  assert.equal(
+    generatedTypesMatch(column, checkedIn, [
+      ...metadata,
+      { ...metadata[0]!, column_name: 'ComputedFields' },
+    ]),
+    false,
+  );
 });
 
 test('generated database type parity canonicalizes equivalent table-returning RPC shapes', () => {
