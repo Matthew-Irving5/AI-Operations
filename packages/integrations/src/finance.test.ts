@@ -56,3 +56,11 @@ it('rejects mixed currencies and inexact statement totals', () => {
     settledStatementTotals([row, { ...row, amountMinor: Number.MAX_SAFE_INTEGER }], 'GBP'),
   ).toThrow('finance_amount_out_of_range');
 });
+
+it('rejects nonexistent calendar dates without rejecting leap days', () => {
+  const csv = (date: string) => `id,date,description,amount\n1,${date},Synthetic,1`;
+  expect(parseFinanceCsv(csv('2024-02-29'), 'GBP')[0]?.date).toBe('2024-02-29');
+  for (const date of ['2025-02-29', '2026-04-31', '2026-13-01', '0000-01-01']) {
+    expect(() => parseFinanceCsv(csv(date), 'GBP')).toThrow('finance_csv_row_invalid');
+  }
+});
