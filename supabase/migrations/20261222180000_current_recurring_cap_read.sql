@@ -18,4 +18,3 @@ $$;
 
 revoke all on function public.current_recurring_cap() from public, anon, service_role;
 grant execute on function public.current_recurring_cap() to authenticated;
-
