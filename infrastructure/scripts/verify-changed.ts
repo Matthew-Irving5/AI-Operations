@@ -477,7 +477,9 @@ export function edgeTestArgs(files: string[], ci = Boolean(process.env.CI)): str
     .filter((entry) => entry.endsWith('_test.ts'))
     .map((entry) => directory + '/' + entry);
   const focused = !ci && files.length > 0 && files.every((file) => suites.includes(file));
-  const tests = focused ? new Set(files) : suites;
+  const tests = focused
+    ? new Set(files)
+    : [...suites, 'supabase/functions/ai-execute/provider-submission.test.ts'];
   return ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE', ...tests];
 }
 

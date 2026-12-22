@@ -196,3 +196,21 @@ test('CI and uncertain Edge changes retain the full suite', () => {
     assert.deepEqual(edgeTestArgs([google, path], false), full);
   }
 });
+
+test('full local and scheduled Edge runs select the provider submission suite once', () => {
+  const suite = 'supabase/functions/ai-execute/provider-submission.test.ts';
+  const local = edgeTestArgs(['supabase/functions/ai-execute/index.ts'], false);
+  assert.deepEqual(
+    local.filter((arg) => arg === suite),
+    [suite],
+  );
+  const workflow = readFileSync('.github/workflows/edge-functions.yml', 'utf8');
+  const commands = workflow
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('- run: deno test '));
+  assert.deepEqual(commands, [
+    '- run: deno test --no-config --allow-env=AI_OPS_SITE_MFA_MODE supabase/functions/_shared/*_test.ts ' +
+      suite,
+  ]);
+});
