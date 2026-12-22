@@ -109,6 +109,9 @@ export function createJobWorkerHandler(
     if (!jobs.success) return json({ code: "invalid_queue_response" }, 502);
     const job = jobs.data[0];
     if (!job) return json({ job: null });
+    if (runId && job.run_id !== runId) {
+      return json({ code: "invalid_queue_response" }, 502);
+    }
 
     if (job.job_type !== "workflow_execute") {
       const completion = await dependencies.complete(
