@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { z } from "https://esm.sh/zod@4.6.6";
 import { consumeRateLimit } from "../_shared/rate-limit.ts";
+import { confirmedSelection } from "./selection-result.ts";
 import {
   discoverGoogleSources,
   isGoogleSyncError,
@@ -228,11 +229,12 @@ Deno.serve(async (request) => {
     gateCode === "mfa_gate_invalid_action" || gateCode === "mfa_gate_expired" ||
     gateCode === "mfa_gate_replayed"
   ) return json({ code: gateCode }, 403);
-  if (outcome?.status !== "updated") {
+  const configuration = confirmedSelection(outcome, connectionId, parsed.data);
+  if (!configuration) {
     return json({ code: "connection_scope_change_failed" }, 500);
   }
   return json({
     connectionId,
-    configuration: outcome.configuration,
+    configuration,
   });
 });
