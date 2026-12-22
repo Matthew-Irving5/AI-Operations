@@ -46,17 +46,64 @@ Deno.test("mobile transport limits support health collection windows", () => {
   assert(MOBILE_LIMITS.sources >= 5);
 });
 
+const envelope = {
+  schema_version: 1,
+  snapshot_id: "30000000-0000-4000-8000-000000000001",
+  request_id: "30000000-0000-4000-8000-000000000002",
+  client: { type: "ios-shortcut", version: "1.0.0" },
+  captured_at: "2026-08-20T12:00:00+01:00",
+  sources: [],
+  records: [],
+  attachments: [],
+};
+
 Deno.test("empty five-source transport arrays remain valid", () => {
-  assert(
-    mobileEnvelopeSchema.safeParse({
-      schema_version: 1,
-      snapshot_id: "30000000-0000-4000-8000-000000000001",
-      request_id: "30000000-0000-4000-8000-000000000002",
-      client: { type: "ios-shortcut", version: "1.0.0" },
-      captured_at: "2026-08-20T12:00:00+01:00",
-      sources: [],
-      records: [],
-      attachments: [],
-    }).success,
-  );
+  assert(mobileEnvelopeSchema.safeParse(envelope).success);
+});
+
+Deno.test("v1 transport accepts Reminder v2 records without changing their version", () => {
+  const record = {
+    record_id: "synthetic-reminder",
+    source: "reminders",
+    kind: "reminder",
+    payload: { contract_version: 2, list: "AI Actions" },
+  };
+  const parsed = mobileEnvelopeSchema.parse({
+    ...envelope,
+    sources: [{
+      source: "reminders",
+      requested: true,
+      captured: true,
+      captured_at: envelope.captured_at,
+      record_count: 1,
+      error: null,
+    }],
+    records: [record],
+  });
+  assertEquals(mobileRecordSchema.parse(parsed.records[0]), record);
+});
+
+Deno.test("unsupported and malformed transport versions fail with a redacted reason", () => {
+  for (
+    const schema_version of [
+      2,
+      99,
+      "1",
+      { private: "synthetic" },
+      null,
+      undefined,
+    ]
+  ) {
+    const parsed = mobileEnvelopeSchema.safeParse({
+      ...envelope,
+      schema_version,
+    });
+    assert(!parsed.success);
+    assertEquals(
+      parsed.error.issues.map(({ path, message }) => ({ path, message })),
+      [
+        { path: ["schema_version"], message: "unsupported_schema_version" },
+      ],
+    );
+  }
 });

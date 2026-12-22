@@ -35,7 +35,8 @@ export const mobileRecordSchema = z.object({
   payload: z.record(z.string(), z.unknown()),
 }).strict();
 export const mobileEnvelopeSchema = z.object({
-  schema_version: z.literal(1),
+  // Reminder payloads may use contract_version 2 within the v1 transport.
+  schema_version: z.literal(1, { error: "unsupported_schema_version" }),
   snapshot_id: z.string().uuid(),
   request_id: z.string().uuid(),
   client: z.object({
