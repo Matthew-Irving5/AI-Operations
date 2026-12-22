@@ -137,7 +137,9 @@ test('fast PR lane never schedules formatting, Docker, browser or workspace-wide
     buildImpactPlan(['package.json', '.github/workflows/ci.yml']),
   ];
   for (const plan of plans) {
-    const commands = buildPrChecks(plan).map((check) => check.command).join('\n');
+    const commands = buildPrChecks(plan)
+      .map((check) => check.command)
+      .join('\n');
     assert.doesNotMatch(
       commands,
       /prettier|supabase (?:start|status)|run-e2e|playwright|qa:local|pnpm -r|pnpm build|workspace/i,
@@ -156,4 +158,14 @@ test('fast PR lane checks critical affected integration and role contracts', () 
     buildImpactPlan(['docs/testing/platform-live-role-catalog-20261111.json']),
   );
   assert.ok(catalog.some((check) => check.name === 'Dated role catalog contract'));
+});
+
+test('Edge contract runners grant environment access only to the site MFA mode', () => {
+  const local = readFileSync(new URL('./verify-changed.ts', import.meta.url), 'utf8');
+  const ci = readFileSync('.github/workflows/edge-functions.yml', 'utf8');
+  assert.match(
+    local,
+    /'test',\s*'--no-config',\s*'--allow-env=AI_OPS_SITE_MFA_MODE',\s*\.\.\.tests/,
+  );
+  assert.match(ci, /deno test --no-config --allow-env=AI_OPS_SITE_MFA_MODE supabase\/functions/);
 });

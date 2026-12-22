@@ -376,7 +376,6 @@ function runCore(plan: ImpactPlan): CheckResult[] {
   return runChecks(checks);
 }
 
-
 /**
  * Small independent GitHub PR gate. Functional and full-boundary proofs run locally,
  * with hosted acceptance owned by release tickets. This lane deliberately avoids
@@ -443,10 +442,9 @@ export function buildPrChecks(plan: ImpactPlan): CheckTask[] {
 
   if (
     plan.files.some((file) =>
-      [
-        '.github/workflows/deploy-staging.yml',
-        '.github/workflows/deploy-production.yml',
-      ].includes(file),
+      ['.github/workflows/deploy-staging.yml', '.github/workflows/deploy-production.yml'].includes(
+        file,
+      ),
     )
   ) {
     add('Release provenance contract', 'corepack', ['pnpm', 'test:release-gate']);
@@ -515,7 +513,12 @@ function runBoundary(plan: ImpactPlan): CheckResult[] {
       'supabase/functions/deno.json',
       ...indexes,
     ]);
-    add('Edge contract tests', 'deno', ['test', '--no-config', ...tests]);
+    add('Edge contract tests', 'deno', [
+      'test',
+      '--no-config',
+      '--allow-env=AI_OPS_SITE_MFA_MODE',
+      ...tests,
+    ]);
   }
   if (plan.worker && !process.env.CI) {
     add('Windows worker tests', 'python', ['-m', 'pytest', '-p', 'no:cacheprovider'], {
