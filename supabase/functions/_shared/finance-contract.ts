@@ -23,7 +23,8 @@ const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 function isCalendarDate(value: string): boolean {
   if (!datePattern.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value;
 }
 
 export function parseMoneyToMinorUnits(value: string): bigint | null {
@@ -96,7 +97,8 @@ export function parseFinanceCsv(csv: string):
     const amountMinor = parseMoneyToMinorUnits(amount);
     const date = fields?.[1] ?? "";
     if (
-      !fields || fields.length !== 4 || !fields[0] || !isCalendarDate(date) || !fields[2] ||
+      !fields || fields.length !== 4 || !fields[0] || !isCalendarDate(date) ||
+      !fields[2] ||
       amountMinor === null || amountMinor === 0n
     ) {
       return {

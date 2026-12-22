@@ -61,7 +61,8 @@ Deno.test("finance categories are deduplicated without leaking values", () => {
 });
 
 Deno.test("finance statement periods require real calendar dates", () => {
-  const csv = (date: string) => `id,date,description,amount\n1,${date},Synthetic,1.00`;
+  const csv = (date: string) =>
+    `id,date,description,amount\n1,${date},Synthetic,1.00`;
   assert("rows" in parseFinanceCsv(csv("2024-02-29")));
   for (const date of ["2025-02-29", "2026-04-31", "2026-00-01", "2026-13-01"]) {
     const result = parseFinanceCsv(csv(date));
