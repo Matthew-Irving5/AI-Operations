@@ -69,3 +69,27 @@ Deno.test("finance statement periods require real calendar dates", () => {
     assertEquals("code" in result ? result.code : "", "statement_parse_failed");
   }
 });
+
+Deno.test("finance CSV preserves optional exact running balances", () => {
+  const parsed = parseFinanceCsv(
+    "id,date,description,amount,balance_after\n1,2026-01-01,First,1.01,0.00\n2,2026-01-02,Second,-2.00,-2.00\n3,2026-01-03,Third,1,",
+  );
+  assert("rows" in parsed);
+  if ("rows" in parsed) {
+    assertEquals(parsed.rows[0]?.balanceAfterMinor, 0n);
+    assertEquals(parsed.rows[1]?.balanceAfterMinor, -200n);
+    assertEquals(parsed.rows[1]?.balanceAfter, "-2.00");
+    assertEquals(parsed.rows[2]?.balanceAfterMinor, undefined);
+  }
+  const invalid = parseFinanceCsv(
+    "id,date,description,amount,balance_after\n1,2026-01-01,First,1,1.001",
+  );
+  assertEquals("code" in invalid ? invalid.code : "", "statement_parse_failed");
+  const legacy = parseFinanceCsv(
+    "id,date,description,amount\n1,2026-01-01,First,1",
+  );
+  assert("rows" in legacy);
+  if ("rows" in legacy) {
+    assertEquals(legacy.rows[0]?.balanceAfterMinor, undefined);
+  }
+});
