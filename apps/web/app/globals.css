@@ -557,6 +557,26 @@ code {
   }
 }
 
+.app-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1000;
+  max-width: calc(100vw - 1rem);
+  padding: 0.75rem 1rem;
+  color: var(--text-primary, CanvasText);
+  background: var(--surface, Canvas);
+  border: 2px solid currentColor;
+  border-radius: 0.375rem;
+  transform: translateY(calc(-100% - 1rem));
+}
+
+.app-skip-link:focus {
+  transform: none;
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
 .app-shell {
   --app-rail-width: 264px;
   display: grid;
