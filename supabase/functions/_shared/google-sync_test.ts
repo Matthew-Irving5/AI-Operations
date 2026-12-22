@@ -1,6 +1,7 @@
 import {
   assert,
   assertEquals,
+  assertRejects,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   APPROVED_GOOGLE_SCOPES,
@@ -111,4 +112,147 @@ Deno.test("empty Drive selection makes only authorised paginated Calendar reques
       driveFiles: [],
     });
   }
+});
+
+const driveBase = "https://www.googleapis.com/drive/v3/files/";
+const fields = "?fields=id%2Cname%2CmimeType%2CmodifiedTime%2Ctrashed";
+const metadata = { id: "file_A", name: "Report", mimeType: "application/pdf" };
+
+Deno.test("selected Drive discovery requests each file directly with the authorised token", async () => {
+  const requests: string[] = [];
+  const result = await discoverProviderSources(
+    { selected_drive_file_ids: ["file_A", "file-B"] },
+    "fixture",
+    (url, init) => {
+      assertEquals(
+        new Headers(init?.headers).get("authorization"),
+        "Bearer fixture",
+      );
+      requests.push(String(url));
+      return Promise.resolve(Response.json(
+        requests.length === 1
+          ? { items: [] }
+          : requests.length === 2
+          ? metadata
+          : { ...metadata, id: "file-B", modifiedTime: "2026-01-01T00:00:00Z" },
+      ));
+    },
+  );
+  assertEquals(requests.slice(1), [
+    driveBase + "file_A" + fields,
+    driveBase + "file-B" + fields,
+  ]);
+  assertEquals(result.driveFiles, [{ ...metadata, modifiedTime: null }, {
+    ...metadata,
+    id: "file-B",
+    modifiedTime: "2026-01-01T00:00:00Z",
+  }]);
+});
+
+Deno.test("Drive denial or invalid metadata stops discovery without a listing fallback", async () => {
+  for (
+    const [status, body] of [
+      [403, {}],
+      [404, {}],
+      [200, { ...metadata, id: "unselected" }],
+      [200, { ...metadata, name: " " }],
+      [200, { ...metadata, mimeType: "invalid" }],
+      [200, { ...metadata, modifiedTime: "invalid" }],
+      [200, { ...metadata, trashed: true }],
+    ] as const
+  ) {
+    const requests: string[] = [];
+    const error = await assertRejects(
+      () =>
+        discoverProviderSources(
+          { selected_drive_file_ids: ["file_A", "file-B"] },
+          "fixture",
+          (url) => {
+            requests.push(String(url));
+            return Promise.resolve(
+              requests.length === 1
+                ? Response.json({ items: [] })
+                : Response.json(body, { status }),
+            );
+          },
+        ),
+      GoogleSyncError,
+    );
+    assertEquals(error.stage, "drive_files");
+    assertEquals(error.status, status);
+    assertEquals(requests.slice(1), [driveBase + "file_A" + fields]);
+  }
+});
+
+Deno.test("invalid or oversized selections make no Drive requests", async () => {
+  for (
+    const ids of [
+      [".."],
+      [""],
+      ["file_A", null],
+      Array.from({ length: 101 }, (_, i) => String(i)),
+    ]
+  ) {
+    const requests: string[] = [];
+    await assertRejects(
+      () =>
+        discoverProviderSources(
+          { selected_drive_file_ids: ids },
+          "fixture",
+          (url) => {
+            requests.push(String(url));
+            return Promise.resolve(Response.json({ items: [] }));
+          },
+        ),
+      GoogleSyncError,
+    );
+    assertEquals(requests.length, 1);
+  }
+});
+
+Deno.test("Drive retries transient responses at the same selected file only", async () => {
+  const requests: string[] = [];
+  const result = await discoverProviderSources(
+    { selected_drive_file_ids: ["file_A", "file_A"] },
+    "fixture",
+    (url) => {
+      requests.push(String(url));
+      if (requests.length === 1) {
+        return Promise.resolve(
+          Response.json({ items: [] }),
+        );
+      }
+      if (requests.length < 4) {
+        return Promise.resolve(
+          Response.json({}, { status: requests.length === 2 ? 429 : 503 }),
+        );
+      }
+      return Promise.resolve(Response.json(metadata));
+    },
+  );
+  assertEquals(requests.slice(1), Array(3).fill(driveBase + "file_A" + fields));
+  assertEquals(result.driveFiles.length, 1);
+});
+
+Deno.test("Drive retry exhaustion fails closed", async () => {
+  let count = 0;
+  const error = await assertRejects(
+    () =>
+      discoverProviderSources(
+        { selected_drive_file_ids: ["file_A"] },
+        "fixture",
+        () => {
+          count++;
+          return Promise.resolve(
+            count === 1
+              ? Response.json({ items: [] })
+              : Response.json({}, { status: 503 }),
+          );
+        },
+      ),
+    GoogleSyncError,
+  );
+  assertEquals(count, 4);
+  assertEquals(error.status, 503);
+  assertEquals(error.stage, "drive_files");
 });
