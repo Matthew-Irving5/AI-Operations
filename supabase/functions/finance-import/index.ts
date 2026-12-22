@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { storeFinanceTransactions } from "../_shared/finance-transactions.ts";
 import {
   deriveFinanceClose,
   minorUnitsToString,
@@ -390,10 +391,11 @@ Deno.serve(async (request) => {
       "Do not retry blindly; provide the request ID so the archive/object boundary can be reconciled.",
     );
   }
+  const accountId = payload.accountId;
   const transactions = await Promise.all(
     parsed.rows.map(async (row) => ({
       user_id: identity.user!.id,
-      account_id: payload.accountId!,
+      account_id: accountId,
       statement_id: statement.data!.id,
       external_id: row.externalId,
       transaction_date: row.transactionDate,
@@ -414,9 +416,7 @@ Deno.serve(async (request) => {
       provenance: { source: "statement_csv", request_id: requestId },
     })),
   );
-  const stored = await service
-    .from("finance_transactions")
-    .upsert(transactions, { onConflict: "account_id,transaction_hash" });
+  const stored = await storeFinanceTransactions(service, transactions);
   if (stored.error) {
     return failure(
       requestId,
