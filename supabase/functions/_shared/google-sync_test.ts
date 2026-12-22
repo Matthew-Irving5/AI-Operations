@@ -4,6 +4,7 @@ import {
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   APPROVED_GOOGLE_SCOPES,
+  discoverProviderSources,
   GoogleSyncError,
   hasExactGoogleRoleScopes,
   hasExactGoogleScopes,
@@ -75,4 +76,39 @@ Deno.test("Google sync errors retain safe stage and provider diagnostics", () =>
   assertEquals(error.stage, "calendar_list");
   assertEquals(error.status, 403);
   assertEquals(error.providerError, "accessnotconfigured");
+});
+
+Deno.test("empty Drive selection makes only authorised paginated Calendar requests", async () => {
+  for (const configuration of [{}, { selected_drive_file_ids: [] }]) {
+    const requests: string[] = [];
+    const result = await discoverProviderSources(
+      configuration,
+      "fixture",
+      (input, init) => {
+        requests.push(String(input));
+        assertEquals(
+          new Headers(init?.headers).get("authorization"),
+          "Bearer fixture",
+        );
+        return Promise.resolve(Response.json(
+          requests.length === 1
+            ? {
+              items: [{ id: "one", summary: "Calendar" }],
+              nextPageToken: "next",
+            }
+            : { items: [{ id: "two", timeZone: "Europe/London" }] },
+        ));
+      },
+    );
+    const calendar =
+      "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250";
+    assertEquals(requests, [calendar, calendar + "&pageToken=next"]);
+    assertEquals(result, {
+      calendars: [
+        { id: "one", summary: "Calendar", timeZone: null },
+        { id: "two", summary: "two", timeZone: "Europe/London" },
+      ],
+      driveFiles: [],
+    });
+  }
 });
