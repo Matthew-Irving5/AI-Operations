@@ -56,3 +56,22 @@ export function financeTransactionHash(transaction: ParsedFinanceTransaction): s
     )
     .digest('hex');
 }
+
+export function settledStatementTotals(
+  rows: readonly (ParsedFinanceTransaction & { readonly status: 'pending' | 'settled' })[],
+  currency: string,
+) {
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error('finance_currency_invalid');
+  let inflowMinor = 0;
+  let outflowMinor = 0;
+  for (const row of rows) {
+    if (row.currency !== currency) throw new Error('finance_currency_mismatch');
+    if (row.status !== 'settled') continue;
+    if (!Number.isSafeInteger(row.amountMinor)) throw new Error('finance_amount_out_of_range');
+    if (row.amountMinor > 0) inflowMinor += row.amountMinor;
+    else outflowMinor += row.amountMinor;
+    if (!Number.isSafeInteger(inflowMinor) || !Number.isSafeInteger(outflowMinor))
+      throw new Error('finance_amount_out_of_range');
+  }
+  return { currency, inflowMinor, outflowMinor, netMinor: inflowMinor + outflowMinor };
+}
