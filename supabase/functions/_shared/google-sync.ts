@@ -444,24 +444,40 @@ export async function discoverProviderSources(
     }
   } while (calendarPageToken);
   const driveFiles: GoogleSourceDiscovery["driveFiles"] = [];
-  if (selectedIds(configuration, "selected_drive_file_ids").ids.size === 0) {
-    return { calendars, driveFiles };
-  }
-  let drivePageToken: string | undefined;
-  let drivePageCount = 0;
-  do {
-    const params = new URLSearchParams({
-      pageSize: "100",
-      q: "trashed = false",
-      fields: "files(id,name,mimeType,modifiedTime),nextPageToken",
-    });
-    if (drivePageToken) params.set("pageToken", drivePageToken);
-    const response = await fetchImpl(
-      `https://www.googleapis.com/drive/v3/files?${params}`,
-      { headers },
+  const selected = configuration.selected_drive_file_ids ?? [];
+  if (
+    !Array.isArray(selected) || selected.length > 100 ||
+    new Set(selected).size !== selected.length ||
+    selected.some((id: unknown) =>
+      typeof id !== "string" || !/^[A-Za-z0-9_-]{1,320}$/.test(id)
+    )
+  ) {
+    throw new GoogleSyncError(
+      "drive_selection_invalid",
+      undefined,
+      "drive_files",
     );
-    const payload = await readJson(response) as DrivePage | null;
-    if (!response.ok || !payload) {
+  }
+  const params = new URLSearchParams({
+    fields: "id,name,mimeType,modifiedTime,trashed",
+  });
+  for (const id of new Set<string>(selected)) {
+    let response: Response;
+    for (let attempt = 0;; attempt++) {
+      response = await fetchImpl(
+        `https://www.googleapis.com/drive/v3/files/${
+          encodeURIComponent(id)
+        }?${params}`,
+        { headers },
+      );
+      if (attempt >= 2 || (response.status !== 429 && response.status < 500)) {
+        break;
+      }
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+    }
+    const payload = await readJson(response);
+    if (!response.ok || !payload || typeof payload !== "object") {
       throw new GoogleSyncError(
         "provider_request_failed",
         response.status,
@@ -469,21 +485,29 @@ export async function discoverProviderSources(
         providerErrorCode(payload),
       );
     }
-    for (const file of payload.files ?? []) {
-      if (file.id && file.name && file.mimeType) {
-        driveFiles.push({
-          id: file.id,
-          name: file.name,
-          mimeType: file.mimeType,
-          modifiedTime: file.modifiedTime ?? null,
-        });
-      }
+    const file = payload as Record<string, unknown>;
+    if (
+      file.id !== id || typeof file.name !== "string" || !file.name.trim() ||
+      typeof file.mimeType !== "string" ||
+      !/^[\w.+-]+\/[\w.+-]+$/.test(file.mimeType) ||
+      (file.trashed !== undefined && file.trashed !== false) ||
+      (file.modifiedTime !== undefined &&
+        (typeof file.modifiedTime !== "string" ||
+          !Number.isFinite(Date.parse(file.modifiedTime))))
+    ) {
+      throw new GoogleSyncError(
+        "drive_metadata_invalid",
+        response.status,
+        "drive_files",
+      );
     }
-    drivePageToken = payload.nextPageToken;
-    if (++drivePageCount > MAX_PROVIDER_PAGES) {
-      throw new GoogleSyncError("provider_page_limit");
-    }
-  } while (drivePageToken);
+    driveFiles.push({
+      id,
+      name: file.name,
+      mimeType: file.mimeType,
+      modifiedTime: file.modifiedTime as string | undefined ?? null,
+    });
+  }
   return { calendars, driveFiles };
 }
 
