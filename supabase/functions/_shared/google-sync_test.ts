@@ -9,9 +9,38 @@ import {
   GoogleSyncError,
   hasExactGoogleRoleScopes,
   hasExactGoogleScopes,
+  runSelectedDriveSync,
   shouldRecoverGmailHistoryCursor,
   shouldSeedGmailCursor,
 } from "./google-sync.ts";
+
+Deno.test("missing and empty Drive selections never start provider or cursor work", async () => {
+  for (const configuration of [{}, { selected_drive_file_ids: [] }]) {
+    let calls = 0;
+    const result = await runSelectedDriveSync(configuration, () => {
+      calls++;
+      return Promise.resolve({ state: "fresh", count: 1 });
+    });
+    assertEquals(calls, 0);
+    assertEquals(result, {
+      state: "not_connected",
+      count: 0,
+      reason: "no_selected_files",
+    });
+  }
+});
+
+Deno.test("a selected Drive sync runs once", async () => {
+  let calls = 0;
+  const result = await runSelectedDriveSync({
+    selected_drive_file_ids: ["file_A"],
+  }, () => {
+    calls++;
+    return Promise.resolve({ state: "fresh", count: 1 });
+  });
+  assertEquals(calls, 1);
+  assertEquals(result, { state: "fresh", count: 1 });
+});
 
 Deno.test("Google personal-data scope contract accepts exactly its six approved scopes", () => {
   assert(hasExactGoogleScopes([...APPROVED_GOOGLE_SCOPES]));
