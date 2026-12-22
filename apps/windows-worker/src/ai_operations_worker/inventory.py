@@ -20,6 +20,15 @@ def is_excluded(path: Path) -> bool:
     rendered = str(path).lower()
     return bool(parts & EXCLUDED_NAMES) or any(marker in rendered for marker in EXCLUDED_MARKERS)
 
+def validate_scan_roots(
+    roots: tuple[Path, ...], approved_roots: tuple[Path, ...],
+) -> tuple[Path, ...]:
+    approved = tuple(root.resolve() for root in approved_roots)
+    resolved = tuple(root.resolve() for root in roots)
+    if any(not any(root.is_relative_to(allowed) for allowed in approved) for root in resolved):
+        raise ValueError("scan_root_outside_approved_roots")
+    return resolved
+
 def collect(roots: tuple[Path, ...], hash_max_bytes: int = 10_000_000) -> list[InventoryItem]:
     items: list[InventoryItem] = []
     for root in roots:
