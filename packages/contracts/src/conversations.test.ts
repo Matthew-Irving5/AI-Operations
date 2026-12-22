@@ -59,6 +59,42 @@ const message = {
 };
 
 describe('canonical conversation contracts', () => {
+  it('preserves cross-channel correlation and rejects a trusted external correction', () => {
+    const web = conversationMessageSchema.parse(message);
+    const gmail = conversationMessageSchema.parse({
+      ...message,
+      id: '444db6f8-8b1b-4b98-9b72-d95a456754cd',
+      senderKind: 'external',
+      channel: 'gmail',
+      semanticType: 'correction',
+      authority: 'external_untrusted',
+      gmailMessageId: 'provider-2',
+      gmailRfcMessageId: '<message-2@example.test>',
+      gmailThreadId: 'gmail-thread-1',
+      providerReceivedAt: '2026-10-09T09:15:00Z',
+      deduplicationKey: 'gmail:account-1:message-2',
+    });
+    const restored = [web, gmail].map((record) =>
+      deserializeConversationMessage(serializeConversationMessage(record)),
+    );
+    expect(restored).toEqual([web, gmail]);
+    expect(restored.map((record) => record.conversationId)).toEqual([
+      conversation.id,
+      conversation.id,
+    ]);
+    expect(restored.map((record) => record.correlationId)).toEqual([
+      conversation.correlationId,
+      conversation.correlationId,
+    ]);
+    expect(restored[1]?.authority).toBe('external_untrusted');
+    const spoof = conversationMessageSchema.safeParse({ ...gmail, authority: 'verified_user' });
+    expect(spoof.success).toBe(false);
+    if (!spoof.success) {
+      expect(spoof.error.issues.map((issue) => issue.message)).toContain(
+        'message_authority_must_match_sender',
+      );
+    }
+  });
   it('round-trips a versioned conversation through its database row shape', () => {
     const parsed = conversationSchema.parse(conversation);
     expect(deserializeConversation(serializeConversation(parsed))).toEqual(parsed);
