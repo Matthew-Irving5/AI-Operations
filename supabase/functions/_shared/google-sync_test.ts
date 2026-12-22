@@ -189,6 +189,7 @@ Deno.test("invalid or oversized selections make no Drive requests", async () => 
     const ids of [
       [".."],
       [""],
+      ["file_A", "file_A"],
       ["file_A", null],
       Array.from({ length: 101 }, (_, i) => String(i)),
     ]
@@ -213,7 +214,7 @@ Deno.test("invalid or oversized selections make no Drive requests", async () => 
 Deno.test("Drive retries transient responses at the same selected file only", async () => {
   const requests: string[] = [];
   const result = await discoverProviderSources(
-    { selected_drive_file_ids: ["file_A", "file_A"] },
+    { selected_drive_file_ids: ["file_A"] },
     "fixture",
     (url) => {
       requests.push(String(url));

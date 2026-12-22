@@ -445,34 +445,68 @@ export async function discoverProviderSources(
   } while (calendarPageToken);
   const driveFiles: GoogleSourceDiscovery["driveFiles"] = [];
   const selected = configuration.selected_drive_file_ids ?? [];
-  if (!Array.isArray(selected) || selected.length > 100 ||
-    selected.some((id: unknown) => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(id))) {
-    throw new GoogleSyncError("drive_selection_invalid", undefined, "drive_files");
+  if (
+    !Array.isArray(selected) || selected.length > 100 ||
+    new Set(selected).size !== selected.length ||
+    selected.some((id: unknown) =>
+      typeof id !== "string" || !/^[A-Za-z0-9_-]{1,320}$/.test(id)
+    )
+  ) {
+    throw new GoogleSyncError(
+      "drive_selection_invalid",
+      undefined,
+      "drive_files",
+    );
   }
-  const params = new URLSearchParams({ fields: "id,name,mimeType,modifiedTime,trashed" });
+  const params = new URLSearchParams({
+    fields: "id,name,mimeType,modifiedTime,trashed",
+  });
   for (const id of new Set<string>(selected)) {
     let response: Response;
     for (let attempt = 0;; attempt++) {
       response = await fetchImpl(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?${params}`,
+        `https://www.googleapis.com/drive/v3/files/${
+          encodeURIComponent(id)
+        }?${params}`,
         { headers },
       );
-      if (attempt >= 2 || (response.status !== 429 && response.status < 500)) break;
+      if (attempt >= 2 || (response.status !== 429 && response.status < 500)) {
+        break;
+      }
       await response.body?.cancel();
       await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
     }
     const payload = await readJson(response);
     if (!response.ok || !payload || typeof payload !== "object") {
-      throw new GoogleSyncError("provider_request_failed", response.status, "drive_files", providerErrorCode(payload));
+      throw new GoogleSyncError(
+        "provider_request_failed",
+        response.status,
+        "drive_files",
+        providerErrorCode(payload),
+      );
     }
     const file = payload as Record<string, unknown>;
-    if (file.id !== id || typeof file.name !== "string" || !file.name.trim() ||
-      typeof file.mimeType !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(file.mimeType) ||
+    if (
+      file.id !== id || typeof file.name !== "string" || !file.name.trim() ||
+      typeof file.mimeType !== "string" ||
+      !/^[\w.+-]+\/[\w.+-]+$/.test(file.mimeType) ||
       (file.trashed !== undefined && file.trashed !== false) ||
-      (file.modifiedTime !== undefined && (typeof file.modifiedTime !== "string" || !Number.isFinite(Date.parse(file.modifiedTime))))) {
-      throw new GoogleSyncError("drive_metadata_invalid", response.status, "drive_files");
+      (file.modifiedTime !== undefined &&
+        (typeof file.modifiedTime !== "string" ||
+          !Number.isFinite(Date.parse(file.modifiedTime))))
+    ) {
+      throw new GoogleSyncError(
+        "drive_metadata_invalid",
+        response.status,
+        "drive_files",
+      );
     }
-    driveFiles.push({ id, name: file.name, mimeType: file.mimeType, modifiedTime: file.modifiedTime as string | undefined ?? null });
+    driveFiles.push({
+      id,
+      name: file.name,
+      mimeType: file.mimeType,
+      modifiedTime: file.modifiedTime as string | undefined ?? null,
+    });
   }
   return { calendars, driveFiles };
 }
