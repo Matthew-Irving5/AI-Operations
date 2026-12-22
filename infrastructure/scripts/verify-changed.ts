@@ -471,6 +471,16 @@ function runPr(plan: ImpactPlan): CheckResult[] {
   return runChecks(buildPrChecks(plan));
 }
 
+export function edgeTestArgs(files: string[], ci = Boolean(process.env.CI)): string[] {
+  const directory = 'supabase/functions/_shared';
+  const suites = readdirSync(directory)
+    .filter((entry) => entry.endsWith('_test.ts'))
+    .map((entry) => directory + '/' + entry);
+  const focused = !ci && files.length > 0 && files.every((file) => suites.includes(file));
+  const tests = focused ? new Set(files) : suites;
+  return ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE', ...tests];
+}
+
 function runBoundary(plan: ImpactPlan): CheckResult[] {
   const checks: CheckTask[] = [];
   const add = (
@@ -502,9 +512,6 @@ function runBoundary(plan: ImpactPlan): CheckResult[] {
     const indexes = localFunctionDirectories().map((name) =>
       join('supabase/functions', name, 'index.ts'),
     );
-    const tests = readdirSync('supabase/functions/_shared')
-      .filter((entry) => entry.endsWith('_test.ts'))
-      .map((entry) => join('supabase/functions/_shared', entry));
     add('Edge formatting', 'deno', ['fmt', '--check', 'supabase/functions']);
     add('Edge lint', 'deno', ['lint', '--rules-exclude=no-import-prefix', 'supabase/functions']);
     add('Edge typecheck', 'deno', [
@@ -513,12 +520,7 @@ function runBoundary(plan: ImpactPlan): CheckResult[] {
       'supabase/functions/deno.json',
       ...indexes,
     ]);
-    add('Edge contract tests', 'deno', [
-      'test',
-      '--no-config',
-      '--allow-env=AI_OPS_SITE_MFA_MODE',
-      ...tests,
-    ]);
+    add('Edge contract tests', 'deno', edgeTestArgs(plan.files));
   }
   if (plan.worker && !process.env.CI) {
     add('Windows worker tests', 'python', ['-m', 'pytest', '-p', 'no:cacheprovider'], {

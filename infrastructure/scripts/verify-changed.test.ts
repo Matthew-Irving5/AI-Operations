@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   buildImpactPlan,
   buildPrChecks,
+  edgeTestArgs,
   prettierFiles,
   runChecks,
   shellSafeArguments,
@@ -168,4 +169,30 @@ test('Edge contract runners grant environment access only to the site MFA mode',
     /'test',\s*'--no-config',\s*'--allow-env=AI_OPS_SITE_MFA_MODE',\s*\.\.\.tests/,
   );
   assert.match(ci, /deno test --no-config --allow-env=AI_OPS_SITE_MFA_MODE supabase\/functions/);
+});
+
+test('local Edge test-only diffs select each changed Deno suite once', () => {
+  const google = 'supabase/functions/_shared/google-sync_test.ts';
+  const worker = 'supabase/functions/_shared/worker-protocol_test.ts';
+  const flags = ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE'];
+  const single = buildImpactPlan([google.replaceAll('/', '\\')]);
+  assert.equal(single.edge, true);
+  assert.deepEqual(edgeTestArgs(single.files, false), [...flags, google]);
+  assert.deepEqual(edgeTestArgs([google, worker, google], false), [...flags, google, worker]);
+});
+
+test('CI and uncertain Edge changes retain the full suite', () => {
+  const google = 'supabase/functions/_shared/google-sync_test.ts';
+  const full = edgeTestArgs([google], true);
+  assert.ok(full.includes(google));
+  assert.ok(full.includes('supabase/functions/_shared/worker-protocol_test.ts'));
+  for (const path of [
+    'supabase/functions/_shared/google-sync.ts',
+    'supabase/functions/_shared/deleted_test.ts',
+    'supabase/functions/deno.json',
+    'supabase/functions/example/index.ts',
+    'README.md',
+  ]) {
+    assert.deepEqual(edgeTestArgs([google, path], false), full);
+  }
 });
