@@ -181,6 +181,7 @@ Deno.test("selected Drive discovery requests each file directly with the authori
 Deno.test("Drive denial or invalid metadata stops discovery without a listing fallback", async () => {
   for (
     const [status, body] of [
+      [401, {}],
       [403, {}],
       [404, {}],
       [200, { ...metadata, id: "unselected" }],
