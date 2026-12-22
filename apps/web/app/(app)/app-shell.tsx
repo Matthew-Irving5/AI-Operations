@@ -84,6 +84,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
   return (
     <div className="app-shell" data-navigation-collapsed={navigationCollapsed}>
+      <a className="app-skip-link" href="#app-main">
+        Skip to main content
+      </a>
       <nav aria-label="Primary navigation" className="app-nav">
         <Link aria-label="AI Operations overview" className="app-nav__brand" href="/overview">
           <span aria-hidden="true" className="app-nav__brand-mark">
@@ -157,7 +160,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         </div>
       </header>
 
-      <main className="app-main" id="app-main">
+      <main className="app-main" id="app-main" tabIndex={-1}>
         <div className="app-main__canvas">{children}</div>
       </main>
 
