@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { createWorkflowExecutionHandler } from "./handler.ts";
 import { AI15_WORKFLOW_RUN_SELECT } from "./read-contract.ts";

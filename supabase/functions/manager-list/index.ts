@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 
 const json = (body: unknown, status = 200) =>

@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { verifyOpenAiWebhookSignature } from "../_shared/openai-webhook-security.ts";
 import {

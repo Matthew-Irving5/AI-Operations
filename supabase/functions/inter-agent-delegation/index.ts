@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { managerCodeSchema } from "@ai-operations/contracts";
 import { createInterAgentDelegationPersistence } from "../../../packages/manager-core/src/delegation-persistence.ts";
