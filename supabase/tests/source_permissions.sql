@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(48);
 
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
   email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -212,6 +212,37 @@ select is((select configuration->'selected_calendar_ids'->>0 from public.connect
 select is((select consumed_at is not null from public.mfa_action_gates
   where id = '50000000-0000-4000-8000-000000000006'), true,
   'source selection consumes its gate exactly once');
+
+-- Exercise the actual database roles as well as JWT claims.
+set local role anon;
+select throws_ok(
+  $$select public.update_google_source_selection('60000000-0000-4000-8000-000000000001', '{}', '{}', '50000000-0000-4000-8000-000000000006')$$,
+  '42501', null, 'anonymous role cannot execute selection RPC');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-000000000101","role":"authenticated","aal":"aal1"}', true);
+select is(public.update_google_source_selection(
+  '60000000-0000-4000-8000-000000000001', '{}', '{}',
+  '50000000-0000-4000-8000-000000000004'
+), '{"code":"fresh_mfa_required"}'::jsonb, 'AAL1 cannot change selection');
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-000000000102","role":"authenticated","aal":"aal2"}', true);
+select is(public.update_google_source_selection(
+  '60000000-0000-4000-8000-000000000001', '{}', '{}',
+  '50000000-0000-4000-8000-000000000002'
+), '{"code":"connection_unavailable"}'::jsonb, 'non-owner cannot change selection');
+reset role;
+select is((select configuration from public.connections
+  where id = '60000000-0000-4000-8000-000000000001'),
+  '{"selected_calendar_ids":["calendar@example.com"],"selected_drive_file_ids":["drive-file-1"]}'::jsonb,
+  'denied requests preserve selection configuration');
+select is((select consumed_at is null from public.mfa_action_gates
+  where id = '50000000-0000-4000-8000-000000000002'), true,
+  'non-owner denial does not consume the gate');
+select ok(not has_function_privilege('anon',
+  'public.update_google_source_selection(uuid,text[],text[],uuid)', 'EXECUTE'),
+  'selection RPC is not executable by anonymous role');
 
 -- Finance requests use the user-bound one-time gate as their elevation proof.
 -- The resumed browser request may still carry an AAL1 JWT, so these tests
