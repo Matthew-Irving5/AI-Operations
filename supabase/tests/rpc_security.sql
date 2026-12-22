@@ -11,6 +11,7 @@ create temporary table rpc_security_expected (
 insert into rpc_security_expected values
   ('public.prevent_model_pricing_version_mutation()', false, false, false),
   ('public.is_allowed_aal2()', false, true, false),
+  ('public.current_recurring_cap()', false, true, false),
   ('public.claim_job_queue(text,integer)', false, false, true),
   ('public.claim_job_queue_internal(text,integer,uuid)', false, false, false),
   ('public.claim_job_queue_for_run(text,uuid)', false, false, true),
