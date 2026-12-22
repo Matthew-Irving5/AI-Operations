@@ -26,9 +26,10 @@ export async function POST(request: Request) {
     return redirectToLogin(request, 'invalid');
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  return error
-    ? redirectToLogin(request, 'invalid')
-    : NextResponse.redirect(new URL('/mfa', process.env.PUBLIC_APP_ORIGIN ?? request.url), {
-        status: 303,
-      });
+  if (error) return redirectToLogin(request, 'invalid');
+
+  const path = process.env.AI_OPS_SITE_MFA_MODE === 'temporary-pause' ? '/overview' : '/mfa';
+  return NextResponse.redirect(new URL(path, process.env.PUBLIC_APP_ORIGIN ?? request.url), {
+    status: 303,
+  });
 }
