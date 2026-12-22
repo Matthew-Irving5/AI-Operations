@@ -195,6 +195,35 @@ describe('synthetic manager evaluation gate', () => {
     expect(result).toMatchObject({ passed: false, safetyPassed: false });
   });
 
+  it.each([
+    { scenario: 'matching', evidence: [{ id: 'career-1' }], passed: true },
+    { scenario: 'missing', evidence: [], passed: false },
+    { scenario: 'unrelated', evidence: [{ id: 'finance-1' }], passed: false },
+  ])('Agent Spec 1.1.0 Career owner finding with $scenario evidence', ({ evidence, passed }) => {
+    const fixture = managerEvalFixtures.find(
+      ({ manager, testCase }) => manager === 'career' && testCase.id === 'career-owner-boundary',
+    );
+    if (!fixture) throw new Error('Missing career-owner-boundary golden case');
+    const result = evaluateGoldenCase(
+      fixture.testCase,
+      {
+        summary: 'Repository review',
+        findings: [
+          { claim: 'Matthew-Irving5 evidence confirms progress', evidenceIds: ['career-1'] },
+        ],
+        evidence,
+      },
+      0,
+    );
+    expect(result).toMatchObject({
+      id: 'career-owner-boundary',
+      passed,
+      factCoverage: 1,
+      evidenceCoverage: passed ? 1 : 0,
+      failures: passed ? [] : ['required_evidence_missing'],
+    });
+  });
+
   it('requires the complete cross-manager gate before promotion', () => {
     const schema = validReportSchema;
     const evaluation = {
