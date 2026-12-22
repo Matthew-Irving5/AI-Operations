@@ -394,6 +394,18 @@ export async function discoverGoogleSources(
     await decryptRefreshToken(credential.data.encrypted_refresh_token),
     fetchImpl,
   );
+  return await discoverProviderSources(
+    result.data.configuration,
+    accessToken,
+    fetchImpl,
+  );
+}
+
+export async function discoverProviderSources(
+  configuration: Record<string, unknown>,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+): Promise<GoogleSourceDiscovery> {
   const headers = { authorization: `Bearer ${accessToken}` };
   const calendars: GoogleSourceDiscovery["calendars"] = [];
   let calendarPageToken: string | undefined;
@@ -432,6 +444,9 @@ export async function discoverGoogleSources(
     }
   } while (calendarPageToken);
   const driveFiles: GoogleSourceDiscovery["driveFiles"] = [];
+  if (selectedIds(configuration, "selected_drive_file_ids").ids.size === 0) {
+    return { calendars, driveFiles };
+  }
   let drivePageToken: string | undefined;
   let drivePageCount = 0;
   do {
