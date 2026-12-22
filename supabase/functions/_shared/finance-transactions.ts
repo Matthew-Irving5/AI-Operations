@@ -21,5 +21,5 @@ export function storeFinanceTransactions(
   return client.from("finance_transactions").upsert(transactions, {
     onConflict: "account_id,transaction_hash",
     ignoreDuplicates: true,
-  });
+  }).select("id");
 }

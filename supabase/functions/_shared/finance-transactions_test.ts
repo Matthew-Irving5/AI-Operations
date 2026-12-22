@@ -11,7 +11,12 @@ Deno.test("overlapping finance imports preserve the original transaction", async
       fetch: (input, init) => {
         requestUrl = String(input);
         prefer = new Headers(init?.headers).get("prefer") ?? "";
-        return Promise.resolve(new Response(null, { status: 201 }));
+        return Promise.resolve(
+          new Response('[{"id":"synthetic-id"}]', {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          }),
+        );
       },
     },
   });
@@ -28,6 +33,7 @@ Deno.test("overlapping finance imports preserve the original transaction", async
     provenance: { source: "statement_csv", request_id: "synthetic-request" },
   }]);
   assertEquals(result.error, null);
+  assertEquals(result.data?.length, 1);
   assertEquals(
     new URL(requestUrl).searchParams.get("on_conflict"),
     "account_id,transaction_hash",
