@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { WorkerDevice } from '../../../lib/platform-data';
 import { titleCase, workerDisplayState } from '../../../lib/worker-state';
+import { WorkerVersion } from './worker-version';
 
 type Device = WorkerDevice;
 type ApiResult = {
@@ -394,6 +395,7 @@ export function DeviceManager({
                       : 'not received'}
                     .
                   </p>
+                  <WorkerVersion health={device.health} healthError={device.health_error} />
                   <div className="button-row" aria-label={`${mode} worker controls`}>
                     {mode === 'offline' && (
                       <button
