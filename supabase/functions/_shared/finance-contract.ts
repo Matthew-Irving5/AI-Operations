@@ -23,7 +23,7 @@ const moneyPattern = /^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 function isCalendarDate(value: string): boolean {
-  if (!datePattern.test(value)) return false;
+  if (!datePattern.test(value) || value.startsWith("0000-")) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) &&
     parsed.toISOString().slice(0, 10) === value;
