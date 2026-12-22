@@ -460,6 +460,8 @@ export async function fetchGithubPullRequestFilesEvidence(
   request: (url: string) =>
     | { response: Response; payload: unknown }
     | Promise<{ response: Response; payload: unknown }>,
+  wait: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<
   | { evidence: GithubEvidenceRecord }
   | {
@@ -491,10 +493,28 @@ export async function fetchGithubPullRequestFilesEvidence(
   }
 
   let result: { response: Response; payload: unknown };
-  try {
-    result = await request(target.toString());
-  } catch {
-    return { error: "provider_unreachable" };
+  for (let attempt = 0;; attempt++) {
+    try {
+      result = await request(target.toString());
+    } catch (error) {
+      if (
+        attempt === 0 && error instanceof DOMException &&
+        error.name === "TimeoutError"
+      ) {
+        await wait(100);
+        continue;
+      }
+      return { error: "provider_unreachable" };
+    }
+    const retryAfter = result.response.headers.get("retry-after");
+    if (
+      attempt === 0 && result.response.status === 429 && retryAfter !== null &&
+      /^\d+$/.test(retryAfter) && Number(retryAfter) <= 1
+    ) {
+      await wait(Number(retryAfter) * 1000);
+      continue;
+    }
+    break;
   }
   if (!result.response.ok) {
     return { error: "provider_failed", status: result.response.status };
