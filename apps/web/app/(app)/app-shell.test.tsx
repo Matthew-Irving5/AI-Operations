@@ -10,8 +10,15 @@ vi.mock('next/navigation', () => ({
 
 it('offers a keyboard skip link before navigation with a focusable main target', () => {
   vi.stubGlobal('React', React);
-  const html = renderToStaticMarkup(<AppShell><button>Page action</button></AppShell>);
-  vi.unstubAllGlobals();
-  expect(html).toMatch(/^<div[^>]*><a[^>]*href="#app-main"[^>]*>Skip to main content<\/a><nav/);
-  expect(html).toMatch(/<main[^>]*id="app-main"[^>]*tabindex="-1"/i);
+  try {
+    const html = renderToStaticMarkup(
+      <AppShell>
+        <button>Page action</button>
+      </AppShell>,
+    );
+    expect(html).toMatch(/^<div[^>]*><a[^>]*href="#app-main"[^>]*>Skip to main content<\/a><nav/);
+    expect(html).toMatch(/<main[^>]*id="app-main"[^>]*tabindex="-1"/i);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
