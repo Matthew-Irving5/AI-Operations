@@ -428,6 +428,10 @@
   background: var(--surface-hover);
   color: var(--text-primary);
 }
+.ui-menu__trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 .ui-menu__content,
 .ui-popover__content {
   background: var(--surface);
