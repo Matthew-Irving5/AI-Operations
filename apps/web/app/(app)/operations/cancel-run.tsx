@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-export function CancelRun({ runId }: Readonly<{ runId: string }>) {
+export function CancelRun({ runId, workflow }: Readonly<{ runId: string; workflow: string }>) {
   const [status, setStatus] = useState('');
   async function cancel() {
     setStatus('Cancelling…');
@@ -17,7 +17,7 @@ export function CancelRun({ runId }: Readonly<{ runId: string }>) {
   }
   return (
     <span>
-      <button type="button" onClick={cancel}>
+      <button type="button" aria-label={`Cancel run ${workflow} (${runId})`} onClick={cancel}>
         Cancel run
       </button>
       <span aria-live="polite"> {status}</span>
