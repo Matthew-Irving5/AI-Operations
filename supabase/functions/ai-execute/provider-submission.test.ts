@@ -67,3 +67,48 @@ Deno.test(
     }
   },
 );
+
+Deno.test("timeout after queue commit recovers the original registration exactly once", async () => {
+  const runId = "11111111-1111-4111-8111-111111111111";
+  const responseId = "resp_existing_123456";
+  const attempts: Array<[string, string]> = [];
+  const waits: number[] = [];
+  const registrations = new Map<string, { id: string; status: string }>();
+  const result = await submitProviderResponse(
+    runId,
+    responseId,
+    (run, response) => {
+      attempts.push([run, response]);
+      const key = JSON.stringify([run, response]);
+      const existing = registrations.get(key);
+      if (existing) return Promise.resolve({ data: existing, error: null });
+      registrations.set(key, {
+        id: "22222222-2222-4222-8222-222222222222",
+        status: "awaiting_provider",
+      });
+      if (attempts.length === 1) {
+        return Promise.reject(
+          new DOMException("acknowledgement lost", "TimeoutError"),
+        );
+      }
+      return Promise.resolve({ data: registrations.get(key), error: null });
+    },
+    (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    },
+  );
+  if (
+    attempts.length !== 2 || waits.join(",") !== "100" ||
+    attempts.some(([run, response]) => run !== runId || response !== responseId)
+  ) {
+    throw new Error("queue_timeout_retry_correlation_failed");
+  }
+  const original = registrations.get(JSON.stringify([runId, responseId]));
+  if (
+    registrations.size !== 1 || !original || result?.id !== original.id ||
+    result.status !== "awaiting_provider"
+  ) {
+    throw new Error("queue_timeout_original_registration_not_recovered");
+  }
+});
