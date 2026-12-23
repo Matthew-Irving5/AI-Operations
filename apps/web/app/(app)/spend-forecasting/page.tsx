@@ -1,4 +1,5 @@
 import { spendData } from '../../../lib/platform-data';
+import { formatActualCost } from '../../../lib/spend-actual-cost';
 import { CostChart } from './cost-chart';
 import { ForecastMetrics } from './forecast-metrics';
 
@@ -39,7 +40,8 @@ export default async function SpendForecastingPage() {
               </div>
               <h3>{call.model_id}</h3>
               <p>
-                Actual {money(call.actual_cost)} · estimated {money(call.estimated_cost)}
+                Actual: {formatActualCost(call.actual_cost)} · estimated{' '}
+                {money(call.estimated_cost)}
               </p>
             </article>
           ))}

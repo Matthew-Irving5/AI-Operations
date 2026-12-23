@@ -2,8 +2,9 @@
 
 import type { ECharts } from 'echarts';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { actualCostSeries } from '../../../lib/spend-actual-cost';
 
-type Point = Readonly<{ createdAt: string; actual: number; estimated: number }>;
+type Point = Readonly<{ createdAt: string; actual: number | null; estimated: number }>;
 const periods = [
   ['7d', '7 days', 7],
   ['month', 'Month', 31],
@@ -42,12 +43,7 @@ export function CostChart({ points }: Readonly<{ points: Point[] }>) {
         },
         yAxis: { type: 'value', axisLabel: { color: '#9fb0c8', formatter: '$ {value}' } },
         series: [
-          {
-            name: 'Actual',
-            type: 'line',
-            smooth: true,
-            data: visible.map((point) => point.actual),
-          },
+          actualCostSeries(visible),
           {
             name: 'Estimated',
             type: 'line',
