@@ -62,11 +62,17 @@ const scheduleSchema = z.object({
   workflow_definitions: z.object({ code: z.string() }).nullable(),
 });
 const forecastSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}-01$/),
   actual_spend: z.coerce.number(),
   expected_completed: z.coerce.number(),
   original_month_end: z.coerce.number(),
   adjusted_month_end: z.coerce.number(),
   confidence: z.string(),
+});
+const recurringCapSchema = z.object({
+  budget_month: z.string().regex(/^\d{4}-\d{2}-01$/),
+  hard_cap: z.string().regex(/^\d+(?:\.\d+)?$/),
+  currency: z.string().regex(/^[A-Z]{3}$/),
 });
 const callSchema = z.object({
   id: z.string().uuid(),
@@ -351,14 +357,17 @@ export async function schedulesData(): Promise<PageData<z.infer<typeof scheduleS
 export async function spendData(): Promise<
   Readonly<{
     forecast: PageData<z.infer<typeof forecastSchema> | null>;
+    recurringCap: PageData<z.infer<typeof recurringCapSchema> | null>;
     calls: PageData<z.infer<typeof callSchema>[]>;
   }>
 > {
   const client = await createSupabaseServerClient();
-  const [forecast, calls] = await Promise.all([
+  const [forecast, calls, cap] = await Promise.all([
     client
       .from('spend_forecasts')
-      .select('actual_spend,expected_completed,original_month_end,adjusted_month_end,confidence')
+      .select(
+        'month,actual_spend,expected_completed,original_month_end,adjusted_month_end,confidence',
+      )
       .order('calculated_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -367,7 +376,9 @@ export async function spendData(): Promise<
       .select('id,model_id,actual_cost,estimated_cost,status,created_at')
       .order('created_at', { ascending: false })
       .limit(50),
+    client.rpc('current_recurring_cap'),
   ]);
+  const parsedCap = z.array(recurringCapSchema).max(1).safeParse(cap.data);
   return {
     forecast: forecast.error
       ? { data: null, error: 'Spend forecast could not be loaded.' }
@@ -379,6 +390,11 @@ export async function spendData(): Promise<
               ? { data: result.data, error: null }
               : { data: null, error: 'The platform returned an invalid response.' };
           })(),
+    recurringCap: cap.error
+      ? { data: null, error: 'Recurring hard cap could not be loaded.' }
+      : !parsedCap.success
+        ? { data: null, error: 'The platform returned an invalid recurring hard cap.' }
+        : { data: parsedCap.data[0] ?? null, error: null },
     calls: calls.error
       ? { data: [], error: 'AI call history could not be loaded.' }
       : parsedRows(calls.data, z.array(callSchema)),

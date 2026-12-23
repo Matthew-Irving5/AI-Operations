@@ -5,7 +5,7 @@ import { ForecastMetrics } from './forecast-metrics';
 const money = (value: number) => `$${value.toFixed(2)}`;
 
 export default async function SpendForecastingPage() {
-  const { forecast, calls } = await spendData();
+  const { forecast, recurringCap, calls } = await spendData();
   return (
     <>
       <h1>AI Spend &amp; Forecasting</h1>
@@ -18,7 +18,7 @@ export default async function SpendForecastingPage() {
           {forecast.error ?? calls.error}
         </p>
       ) : null}
-      <ForecastMetrics forecast={forecast} />
+      <ForecastMetrics forecast={forecast} recurringCap={recurringCap} />
       <h2>Cost history</h2>
       <CostChart
         points={[...calls.data].reverse().map((call) => ({

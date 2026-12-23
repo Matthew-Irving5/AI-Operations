@@ -1,9 +1,13 @@
 import type { spendData } from '../../../lib/platform-data';
 
 type Forecast = Awaited<ReturnType<typeof spendData>>['forecast'];
+type RecurringCap = Awaited<ReturnType<typeof spendData>>['recurringCap'];
 const money = (value: number) => `$${value.toFixed(2)}`;
 
-export function ForecastMetrics({ forecast }: { forecast: Forecast }) {
+export function ForecastMetrics({
+  forecast,
+  recurringCap,
+}: Readonly<{ forecast: Forecast; recurringCap: RecurringCap }>) {
   if (!forecast.data) {
     return forecast.error ? null : <p className="card">No spend forecast is available yet.</p>;
   }
@@ -22,6 +26,21 @@ export function ForecastMetrics({ forecast }: { forecast: Forecast }) {
           <div className="value">{value}</div>
         </article>
       ))}
+      {recurringCap.data?.budget_month === forecast.data.month ? (
+        <article className="card">
+          <div className="label">Recurring hard cap · {forecast.data.month.slice(0, 7)}</div>
+          <div className="value">
+            {recurringCap.data.currency} {recurringCap.data.hard_cap}
+          </div>
+        </article>
+      ) : (
+        <article className="card">
+          <div className="label">Recurring hard cap</div>
+          <p>
+            {recurringCap.error ?? 'No recurring hard cap is available for this forecast month.'}
+          </p>
+        </article>
+      )}
     </section>
   );
 }
