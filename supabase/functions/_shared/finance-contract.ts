@@ -4,6 +4,8 @@ export type FinanceRow = {
   description: string;
   amount: string;
   amountMinor: bigint;
+  balanceAfter?: string;
+  balanceAfterMinor?: bigint;
 };
 
 export type FinanceClose = {
@@ -21,7 +23,7 @@ const moneyPattern = /^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 function isCalendarDate(value: string): boolean {
-  if (!datePattern.test(value)) return false;
+  if (!datePattern.test(value) || value.startsWith("0000-")) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) &&
     parsed.toISOString().slice(0, 10) === value;
@@ -78,14 +80,12 @@ export function parseFinanceCsv(csv: string):
   } {
   const lines = csv.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   const header = splitCsvLine(lines[0] ?? "");
-  if (
-    !header ||
-    header.map((item) => item.toLowerCase()).join(",") !==
-      "id,date,description,amount"
-  ) {
+  const headerText = header?.map((item) => item.toLowerCase()).join(",");
+  const hasBalance = headerText === "id,date,description,amount,balance_after";
+  if (headerText !== "id,date,description,amount" && !hasBalance) {
     return {
       code: "unsupported_statement_format",
-      detail: "The first row must contain exactly: id,date,description,amount.",
+      detail: "Use id,date,description,amount with optional balance_after.",
     };
   }
   const rows: FinanceRow[] = [];
@@ -96,8 +96,13 @@ export function parseFinanceCsv(csv: string):
     const amount = fields?.[3] ?? "";
     const amountMinor = parseMoneyToMinorUnits(amount);
     const date = fields?.[1] ?? "";
+    const balanceAfter = hasBalance ? fields?.[4] || undefined : undefined;
+    const balanceAfterMinor = balanceAfter === undefined
+      ? undefined
+      : parseMoneyToMinorUnits(balanceAfter);
     if (
-      !fields || fields.length !== 4 || !fields[0] || !isCalendarDate(date) ||
+      !fields || fields.length !== (hasBalance ? 5 : 4) ||
+      balanceAfterMinor === null || !fields[0] || !isCalendarDate(date) ||
       !fields[2] ||
       amountMinor === null || amountMinor === 0n
     ) {
@@ -123,6 +128,9 @@ export function parseFinanceCsv(csv: string):
       description: fields[2],
       amount,
       amountMinor,
+      ...(balanceAfter !== undefined && balanceAfterMinor != null
+        ? { balanceAfter, balanceAfterMinor }
+        : {}),
     });
   }
   if (!rows.length) {
