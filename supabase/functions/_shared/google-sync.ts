@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
 import {
+  isDriveSelectionId,
+  parseSelectedDriveMetadata,
+} from "./google-drive-selection-metadata.ts";
+import {
   GOOGLE_ACCOUNT_EMAILS,
   GOOGLE_ROLE_SCOPES,
   hasExactScopes,
@@ -448,9 +452,7 @@ export async function discoverProviderSources(
   if (
     !Array.isArray(selected) || selected.length > 100 ||
     new Set(selected).size !== selected.length ||
-    selected.some((id: unknown) =>
-      typeof id !== "string" || !/^[A-Za-z0-9_-]{1,320}$/.test(id)
-    )
+    selected.some((id: unknown) => !isDriveSelectionId(id))
   ) {
     throw new GoogleSyncError(
       "drive_selection_invalid",
@@ -485,28 +487,15 @@ export async function discoverProviderSources(
         providerErrorCode(payload),
       );
     }
-    const file = payload as Record<string, unknown>;
-    if (
-      file.id !== id || typeof file.name !== "string" || !file.name.trim() ||
-      typeof file.mimeType !== "string" ||
-      !/^[\w.+-]+\/[\w.+-]+$/.test(file.mimeType) ||
-      (file.trashed !== undefined && file.trashed !== false) ||
-      (file.modifiedTime !== undefined &&
-        (typeof file.modifiedTime !== "string" ||
-          !Number.isFinite(Date.parse(file.modifiedTime))))
-    ) {
+    const file = parseSelectedDriveMetadata(payload, id);
+    if (!file) {
       throw new GoogleSyncError(
         "drive_metadata_invalid",
         response.status,
         "drive_files",
       );
     }
-    driveFiles.push({
-      id,
-      name: file.name,
-      mimeType: file.mimeType,
-      modifiedTime: file.modifiedTime as string | undefined ?? null,
-    });
+    driveFiles.push(file);
   }
   return { calendars, driveFiles };
 }
