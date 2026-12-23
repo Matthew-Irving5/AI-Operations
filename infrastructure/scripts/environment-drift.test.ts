@@ -465,6 +465,38 @@ const inventory = {
   worker,
 };
 
+test('names only changed provider bundles when source digests are stable', () => {
+  const staging = {
+    ...inventory,
+    functions: [
+      { slug: 'unchanged', verify_jwt: true, version: 1, ezbr_sha256: 'a'.repeat(64) },
+      { slug: 'changed-b', verify_jwt: false, version: 1, ezbr_sha256: 'b'.repeat(64) },
+      { slug: 'changed-a', verify_jwt: true, version: 1, ezbr_sha256: 'c'.repeat(64) },
+    ],
+  };
+  const production = {
+    ...staging,
+    functions: staging.functions.map((entry) => ({
+      ...entry,
+      ezbr_sha256: entry.slug === 'unchanged' ? entry.ezbr_sha256 : 'd'.repeat(64),
+    })),
+  };
+  const mismatches = compareInventory(staging, production, ['staging', 'production']);
+  assert.deepEqual(mismatches, [
+    'staging ↔ production: Edge Function changed-a deployed bundle attestation differs',
+    'staging ↔ production: Edge Function changed-b deployed bundle attestation differs',
+  ]);
+  for (const hash of [
+    'a'.repeat(64),
+    'b'.repeat(64),
+    'c'.repeat(64),
+    'd'.repeat(64),
+    staging.sourceDigest,
+  ]) {
+    assert.ok(!JSON.stringify(mismatches).includes(hash));
+  }
+});
+
 test('accepts same release bundle attestations while ignoring deployment versions', () => {
   const production = {
     ...inventory,
