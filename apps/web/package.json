@@ -22,7 +22,7 @@
     "@supabase/ssr": "0.7.0",
     "@supabase/supabase-js": "2.57.0",
     "echarts": "^6.1.0",
-    "next": "16.4.1",
+    "next": "16.4.5",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "zod": "4.6.6"
