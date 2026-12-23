@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { buildSpendBreakdown, type SpendBreakdown } from './spend-breakdown';
 import { buildCareerEvidenceSnapshot, type CareerEvidenceSnapshot } from './career-summary';
 import {
   createSupabaseAccessTokenClient,
@@ -76,7 +77,7 @@ const recurringCapSchema = z.object({
 });
 const callSchema = z.object({
   id: z.string().uuid(),
-  model_id: z.string(),
+  model_id: z.string().nullable(),
   actual_cost: z.coerce.number().nullable(),
   estimated_cost: z.coerce.number(),
   status: z.string(),
@@ -359,6 +360,7 @@ export async function spendData(): Promise<
     forecast: PageData<z.infer<typeof forecastSchema> | null>;
     recurringCap: PageData<z.infer<typeof recurringCapSchema> | null>;
     calls: PageData<z.infer<typeof callSchema>[]>;
+    breakdown: PageData<SpendBreakdown | null>;
   }>
 > {
   const client = await createSupabaseServerClient();
@@ -379,6 +381,27 @@ export async function spendData(): Promise<
     client.rpc('current_recurring_cap'),
   ]);
   const parsedCap = z.array(recurringCapSchema).max(1).safeParse(cap.data);
+  const callHistory = calls.error
+    ? { data: [], error: 'AI call history could not be loaded.' }
+    : parsedRows(calls.data, z.array(callSchema));
+  let breakdown: PageData<SpendBreakdown | null> = { data: null, error: null };
+  if (callHistory.data.length > 0) {
+    const ids = callHistory.data.map((call) => call.id);
+    try {
+      const detail = await client
+        .from('ai_calls')
+        .select(
+          'id,actual_cost_text:actual_cost::text,estimated_cost_text:estimated_cost::text,ai_model_catalog(model_id),workflow_runs(workflow_definitions(managers(code)))',
+        )
+        .in('id', ids);
+      const data = detail.error ? null : buildSpendBreakdown(detail.data, ids);
+      breakdown = data
+        ? { data, error: null }
+        : { data: null, error: 'Spend breakdown could not be loaded.' };
+    } catch {
+      breakdown = { data: null, error: 'Spend breakdown could not be loaded.' };
+    }
+  }
   return {
     forecast: forecast.error
       ? { data: null, error: 'Spend forecast could not be loaded.' }
@@ -395,9 +418,8 @@ export async function spendData(): Promise<
       : !parsedCap.success
         ? { data: null, error: 'The platform returned an invalid recurring hard cap.' }
         : { data: parsedCap.data[0] ?? null, error: null },
-    calls: calls.error
-      ? { data: [], error: 'AI call history could not be loaded.' }
-      : parsedRows(calls.data, z.array(callSchema)),
+    calls: callHistory,
+    breakdown,
   };
 }
 

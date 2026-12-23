@@ -2,11 +2,12 @@ import { spendData } from '../../../lib/platform-data';
 import { formatActualCost } from '../../../lib/spend-actual-cost';
 import { CostChart } from './cost-chart';
 import { ForecastMetrics } from './forecast-metrics';
+import { SpendCostBreakdown } from './spend-cost-breakdown';
 
 const money = (value: number) => `$${value.toFixed(2)}`;
 
 export default async function SpendForecastingPage() {
-  const { forecast, recurringCap, calls } = await spendData();
+  const { forecast, recurringCap, calls, breakdown } = await spendData();
   return (
     <>
       <h1>AI Spend &amp; Forecasting</h1>
@@ -20,6 +21,7 @@ export default async function SpendForecastingPage() {
         </p>
       ) : null}
       <ForecastMetrics forecast={forecast} recurringCap={recurringCap} />
+      <SpendCostBreakdown breakdown={breakdown} />
       <h2>Cost history</h2>
       <CostChart
         points={[...calls.data].reverse().map((call) => ({
@@ -38,7 +40,7 @@ export default async function SpendForecastingPage() {
                 {call.status} ·{' '}
                 {new Date(call.created_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
               </div>
-              <h3>{call.model_id}</h3>
+              <h3>{call.model_id ?? 'Model unavailable'}</h3>
               <p>
                 Actual: {formatActualCost(call.actual_cost)} · estimated{' '}
                 {money(call.estimated_cost)}
