@@ -47,6 +47,8 @@ WITH grants AS (
     -- Newer routines are validated against their exact grants by rpc_security.sql;
     -- the captured staging fingerprint predates these routines.
     AND p.oid NOT IN (
+      -- Current recurring cap read is checked in rpc_security.sql.
+      to_regprocedure('public.current_recurring_cap()'),
       -- AI-19's transition RPC is separately checked in rpc_security.sql.
       to_regprocedure('public.transition_ai14_contract_handoff(uuid,uuid,public.handoff_status,boolean)'),
       to_regprocedure('public.claim_job_queue_internal(text,integer,uuid)'),

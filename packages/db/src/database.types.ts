@@ -7342,6 +7342,14 @@ export type Database = {
           pairing_expires_at: string;
         }[];
       };
+      current_recurring_cap: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          budget_month: string;
+          currency: string;
+          hard_cap: string;
+        }[];
+      };
       decide_approval: {
         Args: {
           p_approval_id: string;
