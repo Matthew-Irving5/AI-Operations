@@ -360,6 +360,83 @@ Deno.test("pull request file retrieval rejects the provider failure path before 
   assertEquals(requestCount, 3);
 });
 
+Deno.test("read-only pull request evidence recovers bounded timeouts and short rate limits", async () => {
+  const repository = {
+    id: 42,
+    name: "synthetic-career-project",
+    ownerLogin: "Matthew-Irving5",
+    htmlUrl: "https://github.com/Matthew-Irving5/synthetic-career-project",
+    updatedAt: "2026-10-20T12:00:00Z",
+    language: "TypeScript",
+  } as const;
+  const evidence = parseGithubPullRequestEvidence([{
+    number: 17,
+    html_url:
+      "https://github.com/Matthew-Irving5/synthetic-career-project/pull/17",
+    user: { login: "Matthew-Irving5" },
+    merged_at: "2026-10-19T12:00:00Z",
+  }], repository.name)?.[0];
+  if (!evidence) throw new Error("missing synthetic evidence");
+  for (
+    const fault of [
+      "timeout",
+      "rate_limit",
+      "long_rate_limit",
+      "exhausted",
+    ] as const
+  ) {
+    const requests: string[] = [];
+    const waits: number[] = [];
+    const result = await fetchGithubPullRequestFilesEvidence(
+      repository,
+      evidence,
+      (url) => {
+        requests.push(url);
+        if (fault === "exhausted") {
+          return {
+            response: new Response(null, {
+              status: 429,
+              headers: { "retry-after": "1" },
+            }),
+            payload: null,
+          };
+        }
+        if (requests.length === 1) {
+          if (fault === "timeout") {
+            throw new DOMException("synthetic timeout", "TimeoutError");
+          }
+          return {
+            response: new Response(null, {
+              status: 429,
+              headers: { "retry-after": fault === "rate_limit" ? "1" : "60" },
+            }),
+            payload: null,
+          };
+        }
+        return { response: new Response("[]"), payload: [] };
+      },
+      (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
+    );
+    if (fault === "exhausted") {
+      assertEquals(result, { error: "provider_failed", status: 429 });
+      assertEquals(requests.length, 2);
+      assertEquals(waits, [1000]);
+    } else if (fault === "long_rate_limit") {
+      assertEquals(result, { error: "provider_failed", status: 429 });
+      assertEquals(requests.length, 1);
+      assertEquals(waits, []);
+    } else {
+      assertEquals("evidence" in result, true);
+      assertEquals(requests.length, 2);
+      assertEquals(requests[0], requests[1]);
+      assertEquals(waits, [fault === "timeout" ? 100 : 1000]);
+    }
+  }
+});
+
 Deno.test("rejects pull request files outside the exact personal repository blob", () => {
   const sha = "c".repeat(40);
   const repository = {
