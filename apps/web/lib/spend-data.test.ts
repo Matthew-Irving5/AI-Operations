@@ -41,4 +41,33 @@ describe('recurring cap read', () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } });
     expect((await spendData()).recurringCap.error).toContain('could not be loaded');
   });
+
+  it('keeps forecast data available when the Worker precedes the cap RPC migration', async () => {
+    const forecast = {
+      month: '2026-12-01',
+      actual_spend: 1,
+      expected_completed: 2,
+      original_month_end: 3,
+      adjusted_month_end: 4,
+      confidence: 'low',
+    };
+    from.mockImplementation((table: string) => ({
+      select: () => ({
+        order: () => ({
+          limit: () =>
+            table === 'spend_forecasts'
+              ? { maybeSingle: async () => ({ data: forecast, error: null }) }
+              : Promise.resolve({ data: [], error: null }),
+        }),
+      }),
+    }));
+    // PostgREST reports a missing function while the prior schema is still serving.
+    rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
+    const result = await spendData();
+    expect(result.forecast).toEqual({ data: forecast, error: null });
+    expect(result.recurringCap).toEqual({
+      data: null,
+      error: 'Recurring hard cap could not be loaded.',
+    });
+  });
 });
