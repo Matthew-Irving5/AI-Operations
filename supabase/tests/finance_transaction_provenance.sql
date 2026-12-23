@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(6);
+select plan(9);
 
 -- Synthetic fixtures exist only inside the rollback-only test transaction.
 alter table public.app_users drop constraint app_users_email_check;
@@ -25,16 +25,16 @@ values
 
 set local role service_role;
 insert into public.finance_transactions(user_id, account_id, statement_id, external_id,
-  transaction_date, description, amount, currency, transaction_hash, provenance)
+  transaction_date, description, amount, currency, balance_after, transaction_hash, provenance)
 values ('00000000-0000-0000-0000-000000000246', '10000000-0000-0000-0000-000000000246',
   '30000000-0000-0000-0000-000000000246', 'synthetic-id', '2026-01-01', 'Synthetic',
-  1, 'GBP', repeat('c',64), '{"request_id":"original"}');
+  1, 'GBP', '0.00', repeat('c',64), '{"request_id":"original"}');
 with inserted as (
   insert into public.finance_transactions(user_id, account_id, statement_id, external_id,
-    transaction_date, description, amount, currency, transaction_hash, provenance)
+    transaction_date, description, amount, currency, balance_after, transaction_hash, provenance)
   values ('00000000-0000-0000-0000-000000000246', '10000000-0000-0000-0000-000000000246',
     '30000000-0000-0000-0000-000000000247', 'synthetic-id', '2026-01-01', 'Synthetic',
-    1, 'GBP', repeat('c',64), '{"request_id":"later"}')
+    1, 'GBP', '-99.99', repeat('c',64), '{"request_id":"later"}')
   on conflict (account_id, transaction_hash) do nothing returning id
 ) select is((select count(*) from inserted), 0::bigint, 'duplicate returns no inserted rows');
 select throws_ok(
@@ -53,6 +53,25 @@ select is((select statement_id from public.finance_transactions
   '30000000-0000-0000-0000-000000000246'::uuid, 'original statement remains');
 select is((select provenance->>'request_id' from public.finance_transactions
   where account_id = '10000000-0000-0000-0000-000000000246'), 'original', 'original provenance remains');
+select is((select balance_after::text from public.finance_transactions
+  where account_id = '10000000-0000-0000-0000-000000000246'), '0.00', 'duplicate preserves original zero balance');
+set local role service_role;
+insert into public.finance_transactions(user_id, account_id, statement_id, external_id,
+  transaction_date, description, amount, currency, balance_after, transaction_hash, provenance)
+values
+  ('00000000-0000-0000-0000-000000000246', '10000000-0000-0000-0000-000000000246',
+   '30000000-0000-0000-0000-000000000246', 'synthetic-negative', '2026-01-02', 'Synthetic',
+   -2, 'GBP', '-1234567890123.45', repeat('e',64), '{}'),
+  ('00000000-0000-0000-0000-000000000246', '10000000-0000-0000-0000-000000000246',
+   '30000000-0000-0000-0000-000000000246', 'synthetic-absent', '2026-01-03', 'Synthetic',
+   1, 'GBP', null, repeat('f',64), '{}');
+select is((select balance_after::text from public.finance_transactions
+  where account_id = '10000000-0000-0000-0000-000000000246' and external_id = 'synthetic-negative'),
+  '-1234567890123.45', 'negative running balance retains exact decimal precision');
+select is((select balance_after from public.finance_transactions
+  where account_id = '10000000-0000-0000-0000-000000000246' and external_id = 'synthetic-absent'),
+  null::numeric, 'missing running balance remains null');
+reset role;
 select ok(not has_table_privilege('authenticated', 'public.finance_transactions', 'INSERT'),
   'browser cannot insert transactions directly');
 select * from finish();

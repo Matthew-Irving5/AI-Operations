@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
+import type { FinanceRow } from "./finance-contract.ts";
 
 export type FinanceTransactionInsert = {
   user_id: string;
@@ -8,10 +9,37 @@ export type FinanceTransactionInsert = {
   transaction_date: string;
   description: string;
   amount: string;
+  balance_after: string | null;
   currency: string;
   transaction_hash: string;
   provenance: { source: string; request_id: string };
 };
+
+export function financeTransactionInsert(
+  row: FinanceRow,
+  context: {
+    userId: string;
+    accountId: string;
+    statementId: string;
+    currency: string;
+    requestId: string;
+    transactionHash: string;
+  },
+): FinanceTransactionInsert {
+  return {
+    user_id: context.userId,
+    account_id: context.accountId,
+    statement_id: context.statementId,
+    external_id: row.externalId,
+    transaction_date: row.transactionDate,
+    description: row.description,
+    amount: row.amount,
+    balance_after: row.balanceAfter ?? null,
+    currency: context.currency,
+    transaction_hash: context.transactionHash,
+    provenance: { source: "statement_csv", request_id: context.requestId },
+  };
+}
 
 export function storeFinanceTransactions(
   client: SupabaseClient,
