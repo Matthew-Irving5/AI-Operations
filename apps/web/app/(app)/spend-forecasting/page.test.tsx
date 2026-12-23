@@ -17,6 +17,7 @@ describe('Spend forecast availability', () => {
   it('shows an empty state without inventing zero values', async () => {
     vi.mocked(spendData).mockResolvedValue({
       forecast: { data: null, error: null },
+      recurringCap: { data: null, error: null },
       calls: { data: [], error: null },
     });
     const html = renderToStaticMarkup(await SpendForecastingPage());
@@ -27,6 +28,7 @@ describe('Spend forecast availability', () => {
   it('shows the error without invented metrics', async () => {
     vi.mocked(spendData).mockResolvedValue({
       forecast: { data: null, error: 'Spend forecast could not be loaded.' },
+      recurringCap: { data: null, error: null },
       calls: { data: [], error: null },
     });
     const html = renderToStaticMarkup(await SpendForecastingPage());
@@ -39,6 +41,7 @@ describe('Spend forecast availability', () => {
     vi.mocked(spendData).mockResolvedValue({
       forecast: {
         data: {
+          month: '2026-12-01',
           actual_spend: 0,
           expected_completed: 0,
           original_month_end: 0,
@@ -47,11 +50,52 @@ describe('Spend forecast availability', () => {
         },
         error: null,
       },
+      recurringCap: { data: null, error: null },
       calls: { data: [], error: null },
     });
     const html = renderToStaticMarkup(await SpendForecastingPage());
     expect(html).toContain('Actual to date');
     expect(html).toContain('$0.00');
     expect(html).not.toContain('No spend forecast');
+  });
+
+  it('shows the exact cap and currency only for the forecast month', async () => {
+    const forecast = {
+      data: {
+        month: '2026-12-01',
+        actual_spend: 1,
+        expected_completed: 2,
+        original_month_end: 3,
+        adjusted_month_end: 4,
+        confidence: 'low',
+      },
+      error: null,
+    };
+    const cap = { budget_month: '2026-12-01', hard_cap: '1234567890.10', currency: 'GBP' };
+    vi.mocked(spendData).mockResolvedValue({
+      forecast,
+      recurringCap: { data: cap, error: null },
+      calls: { data: [], error: null },
+    });
+    let html = renderToStaticMarkup(await SpendForecastingPage());
+    expect(html).toContain('GBP');
+    expect(html).toContain('1234567890.10');
+    expect(html).toContain('Recurring hard cap');
+    vi.mocked(spendData).mockResolvedValue({
+      forecast,
+      recurringCap: { data: { ...cap, budget_month: '2026-11-01' }, error: null },
+      calls: { data: [], error: null },
+    });
+    html = renderToStaticMarkup(await SpendForecastingPage());
+    expect(html).toContain('No recurring hard cap is available for this forecast month.');
+    expect(html).not.toContain('1234567890.10');
+    vi.mocked(spendData).mockResolvedValue({
+      forecast,
+      recurringCap: { data: null, error: 'Recurring hard cap could not be loaded.' },
+      calls: { data: [], error: null },
+    });
+    html = renderToStaticMarkup(await SpendForecastingPage());
+    expect(html).toContain('Recurring hard cap could not be loaded.');
+    expect(html).not.toContain('GBP');
   });
 });
