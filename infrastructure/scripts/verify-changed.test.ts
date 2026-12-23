@@ -210,7 +210,9 @@ test('full local and scheduled Edge runs select the provider submission suite on
     .map((line) => line.trim())
     .filter((line) => line.startsWith('- run: deno test '));
   assert.deepEqual(commands, [
-    '- run: deno test --no-config --allow-env=AI_OPS_SITE_MFA_MODE supabase/functions/_shared/*_test.ts ' +
-      suite,
+    '- run: deno test --no-config --allow-env=AI_OPS_SITE_MFA_MODE supabase/functions/_shared/*_test.ts',
   ]);
+  assert.ok(workflow.includes("-name '*.test.ts' -o -name '*_test.ts'"));
+  assert.ok(workflow.includes("! -path 'supabase/functions/_shared/*'"));
+  assert.ok(workflow.includes('deno test --config supabase/functions/deno.json "${suites[@]}"'));
 });
