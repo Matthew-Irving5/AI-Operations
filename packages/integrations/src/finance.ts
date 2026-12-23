@@ -17,6 +17,12 @@ function moneyMinor(value: string): number {
   return negative ? -minor : minor;
 }
 
+function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 export function parseFinanceCsv(
   csv: string,
   currency: string,
@@ -35,7 +41,7 @@ export function parseFinanceCsv(
       !description ||
       amount === undefined ||
       extra !== undefined ||
-      Number.isNaN(Date.parse(`${date}T00:00:00Z`))
+      !isCalendarDate(date)
     ) {
       throw new Error('finance_csv_row_invalid');
     }
