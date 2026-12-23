@@ -1,0 +1,59 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(6);
+
+-- Synthetic fixtures exist only inside the rollback-only test transaction.
+alter table public.app_users drop constraint app_users_email_check;
+insert into auth.users(id, email) values
+  ('00000000-0000-0000-0000-000000000246', 'synthetic-finance@example.invalid');
+insert into public.app_users(id, email, is_allowed) values
+  ('00000000-0000-0000-0000-000000000246', 'synthetic-finance@example.invalid', true);
+insert into public.finance_accounts(id, user_id, institution_name, account_label, account_type, currency)
+values ('10000000-0000-0000-0000-000000000246', '00000000-0000-0000-0000-000000000246',
+  'Synthetic', 'Fixture', 'bank', 'GBP');
+insert into public.source_objects(id, user_id, r2_key, sha256, size_bytes, mime_type,
+  data_classification, source, captured_at)
+values ('20000000-0000-0000-0000-000000000246', '00000000-0000-0000-0000-000000000246',
+  'synthetic/finance-246', repeat('a', 64), 1, 'text/csv', 'sensitive', 'upload', now());
+insert into public.finance_statements(id, user_id, account_id, source, source_object_id, sha256, mime_type)
+values
+  ('30000000-0000-0000-0000-000000000246', '00000000-0000-0000-0000-000000000246',
+   '10000000-0000-0000-0000-000000000246', 'upload', '20000000-0000-0000-0000-000000000246', repeat('a',64), 'text/csv'),
+  ('30000000-0000-0000-0000-000000000247', '00000000-0000-0000-0000-000000000246',
+   '10000000-0000-0000-0000-000000000246', 'upload', '20000000-0000-0000-0000-000000000246', repeat('b',64), 'text/csv');
+
+set local role service_role;
+insert into public.finance_transactions(user_id, account_id, statement_id, external_id,
+  transaction_date, description, amount, currency, transaction_hash, provenance)
+values ('00000000-0000-0000-0000-000000000246', '10000000-0000-0000-0000-000000000246',
+  '30000000-0000-0000-0000-000000000246', 'synthetic-id', '2026-01-01', 'Synthetic',
+  1, 'GBP', repeat('c',64), '{"request_id":"original"}');
+with inserted as (
+  insert into public.finance_transactions(user_id, account_id, statement_id, external_id,
+    transaction_date, description, amount, currency, transaction_hash, provenance)
+  values ('00000000-0000-0000-0000-000000000246', '10000000-0000-0000-0000-000000000246',
+    '30000000-0000-0000-0000-000000000247', 'synthetic-id', '2026-01-01', 'Synthetic',
+    1, 'GBP', repeat('c',64), '{"request_id":"later"}')
+  on conflict (account_id, transaction_hash) do nothing returning id
+) select is((select count(*) from inserted), 0::bigint, 'duplicate returns no inserted rows');
+select throws_ok(
+  $$insert into public.finance_transactions(user_id, account_id, statement_id, external_id,
+    transaction_date, description, amount, currency, transaction_hash, provenance)
+    values ('00000000-0000-0000-0000-000000000246', '10000000-0000-0000-0000-000000000246',
+      '30000000-0000-0000-0000-000000000247', 'synthetic-id', '2026-01-01', 'Changed',
+      2, 'GBP', repeat('d',64), '{}')
+    on conflict (account_id, transaction_hash) do nothing$$,
+  '23505', null, 'changed external ID evidence is not silently discarded');
+reset role;
+select is((select count(*) from public.finance_transactions
+  where account_id = '10000000-0000-0000-0000-000000000246'), 1::bigint, 'one canonical transaction remains');
+select is((select statement_id from public.finance_transactions
+  where account_id = '10000000-0000-0000-0000-000000000246'),
+  '30000000-0000-0000-0000-000000000246'::uuid, 'original statement remains');
+select is((select provenance->>'request_id' from public.finance_transactions
+  where account_id = '10000000-0000-0000-0000-000000000246'), 'original', 'original provenance remains');
+select ok(not has_table_privilege('authenticated', 'public.finance_transactions', 'INSERT'),
+  'browser cannot insert transactions directly');
+select * from finish();
+rollback;

@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { storeFinanceTransactions } from "../_shared/finance-transactions.ts";
 import {
   deriveFinanceClose,
   minorUnitsToString,
@@ -390,10 +391,11 @@ Deno.serve(async (request) => {
       "Do not retry blindly; provide the request ID so the archive/object boundary can be reconciled.",
     );
   }
+  const accountId = payload.accountId;
   const transactions = await Promise.all(
     parsed.rows.map(async (row) => ({
       user_id: identity.user!.id,
-      account_id: payload.accountId!,
+      account_id: accountId,
       statement_id: statement.data!.id,
       external_id: row.externalId,
       transaction_date: row.transactionDate,
@@ -414,17 +416,15 @@ Deno.serve(async (request) => {
       provenance: { source: "statement_csv", request_id: requestId },
     })),
   );
-  const stored = await service
-    .from("finance_transactions")
-    .upsert(transactions, { onConflict: "account_id,transaction_hash" });
-  if (stored.error) {
+  const stored = await storeFinanceTransactions(service, transactions);
+  if (stored.error || !stored.data) {
     return failure(
       requestId,
       "transaction_store_failed",
       500,
       "persistence.transaction_upsert",
       `The statement was archived but transactions could not be stored (${
-        stored.error.code ?? "database_error"
+        stored.error?.code ?? "database_error"
       }).`,
       "Do not retry blindly; provide the request ID so the archived statement can be reconciled.",
     );
@@ -492,6 +492,7 @@ Deno.serve(async (request) => {
     result: "success",
     redacted_after: {
       transaction_count: transactions.length,
+      inserted_transaction_count: stored.data?.length ?? 0,
       currency: payload.currency,
       close_readiness: close.readiness,
       reconciled: close.reconciled,
@@ -506,6 +507,7 @@ Deno.serve(async (request) => {
       replay: false,
       statementId: statement.data.id,
       transactionCount: transactions.length,
+      insertedTransactionCount: stored.data?.length ?? 0,
       currency: payload.currency,
       close: {
         id: closeResult.data.id,
