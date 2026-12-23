@@ -1,25 +1,11 @@
 import { spendData } from '../../../lib/platform-data';
 import { CostChart } from './cost-chart';
+import { ForecastMetrics } from './forecast-metrics';
 
 const money = (value: number) => `$${value.toFixed(2)}`;
 
 export default async function SpendForecastingPage() {
   const { forecast, calls } = await spendData();
-  const metrics = forecast.data
-    ? [
-        ['Actual to date', money(forecast.data.actual_spend)],
-        ['Expected to date', money(forecast.data.expected_completed)],
-        ['Original month-end', money(forecast.data.original_month_end)],
-        ['Adjusted forecast', money(forecast.data.adjusted_month_end)],
-        ['Forecast confidence', forecast.data.confidence],
-      ]
-    : [
-        ['Actual to date', '$0.00'],
-        ['Expected to date', '$0.00'],
-        ['Original month-end', '$0.00'],
-        ['Adjusted forecast', '$0.00'],
-        ['Forecast confidence', 'Low'],
-      ];
   return (
     <>
       <h1>AI Spend &amp; Forecasting</h1>
@@ -32,14 +18,7 @@ export default async function SpendForecastingPage() {
           {forecast.error ?? calls.error}
         </p>
       ) : null}
-      <section className="grid">
-        {metrics.map(([label, value]) => (
-          <article className="card" key={label}>
-            <div className="label">{label}</div>
-            <div className="value">{value}</div>
-          </article>
-        ))}
-      </section>
+      <ForecastMetrics forecast={forecast} />
       <h2>Cost history</h2>
       <CostChart
         points={[...calls.data].reverse().map((call) => ({
