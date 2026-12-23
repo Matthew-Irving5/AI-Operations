@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { confirmsDeviceRevocation } from '../../../lib/device-revocation-result';
 import type { WorkerDevice } from '../../../lib/platform-data';
 import { titleCase, workerDisplayState } from '../../../lib/worker-state';
 import { WorkerVersion } from './worker-version';
@@ -190,6 +191,12 @@ export function DeviceManager({
           }
           clearHandoff(gateKey);
           clearHandoff(intentKey);
+          if (resume === 'worker_revoke' && !confirmsDeviceRevocation(result, intent.deviceId)) {
+            setMessage(
+              'Revocation could not be confirmed. Refresh device status before trying again.',
+            );
+            return;
+          }
           if (resume === 'worker_register' && result?.device && result.pairingCode) {
             setPairing({
               deviceId: result.device.id,
@@ -199,9 +206,13 @@ export function DeviceManager({
             setMessage(
               'Registration succeeded. Pair the worker locally before the code expires, then refresh this page.',
             );
-          } else {
+          } else if (resume === 'worker_revoke') {
             setMessage('Device revoked. The worker will be rejected on its next request.');
             router.refresh();
+          } else {
+            setMessage(
+              'Registration could not be confirmed. Refresh device status before trying again.',
+            );
           }
         } catch {
           setMessage(
