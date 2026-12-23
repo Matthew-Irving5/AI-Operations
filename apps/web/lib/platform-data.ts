@@ -77,7 +77,7 @@ const recurringCapSchema = z.object({
 const callSchema = z.object({
   id: z.string().uuid(),
   model_id: z.string(),
-  actual_cost: z.coerce.number(),
+  actual_cost: z.coerce.number().nullable(),
   estimated_cost: z.coerce.number(),
   status: z.string(),
   created_at: z.string(),
