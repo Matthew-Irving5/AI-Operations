@@ -2,7 +2,10 @@
 
 import { useState } from 'react';
 
-export function ApprovalDecisionForm({ approvalId }: Readonly<{ approvalId: string }>) {
+export function ApprovalDecisionForm({
+  approvalId,
+  title,
+}: Readonly<{ approvalId: string; title: string }>) {
   const [note, setNote] = useState('');
   const [status, setStatus] = useState('');
   async function decide(decision: 'approved' | 'rejected') {
@@ -25,10 +28,10 @@ export function ApprovalDecisionForm({ approvalId }: Readonly<{ approvalId: stri
         <textarea value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
       </label>
       <div>
-        <button type="button" onClick={() => decide('approved')}>
+        <button type="button" aria-label={`Approve ${title}`} onClick={() => decide('approved')}>
           Approve
         </button>
-        <button type="button" onClick={() => decide('rejected')}>
+        <button type="button" aria-label={`Reject ${title}`} onClick={() => decide('rejected')}>
           Reject
         </button>
       </div>

@@ -33,7 +33,10 @@ export default async function ApprovalsPage() {
                 {approval.required_aal}
               </p>
               {approval.decision === 'pending' ? (
-                <ApprovalDecisionForm approvalId={approval.id} />
+                <ApprovalDecisionForm
+                  approvalId={approval.id}
+                  title={approval.actions?.title ?? 'Sensitive action'}
+                />
               ) : null}
             </article>
           ))}
