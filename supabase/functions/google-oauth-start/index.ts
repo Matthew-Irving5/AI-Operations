@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { z } from "https://esm.sh/zod@4.6.6";
 import {

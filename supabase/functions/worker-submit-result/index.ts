@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { authenticateWorker, workerService } from "../_shared/worker-auth.ts";
 import { completedWorkerScanResponse } from "../_shared/worker-result-replay.ts";
 

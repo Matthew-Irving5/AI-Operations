@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { conversationHandoffSchema } from "@ai-operations/contracts";
 import { createConversationHandoffPersistence } from "../../../packages/manager-core/src/handoff-persistence.ts";

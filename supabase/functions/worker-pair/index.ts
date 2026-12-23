@@ -1,3 +1,4 @@
+// Edge bundle generation AI-266.
 import { createWorkerSecret, workerService } from "../_shared/worker-auth.ts";
 
 const json = (
