@@ -191,6 +191,18 @@ Deno.test("job worker uses an exclusive run-targeted claim when requested", asyn
   assertEquals(deps.executions, [runId]);
 });
 
+Deno.test("job worker rejects a mismatched targeted claim without executing or completing it", async () => {
+  const deps = dependencies();
+  const response = await deps.handler(request({
+    workerId: "workflow-launch:target",
+    runId: "00000000-0000-4000-8000-000000001899",
+  }));
+  assertEquals(response.status, 502);
+  assertEquals(await body(response), { code: "invalid_queue_response" });
+  assertEquals(deps.executions, []);
+  assertEquals(deps.completions, []);
+});
+
 Deno.test("job worker rejects malformed targeted claims without claiming", async () => {
   let claims = 0;
   const deps = dependencies({
