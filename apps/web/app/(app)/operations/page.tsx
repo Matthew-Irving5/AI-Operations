@@ -49,7 +49,12 @@ export default async function OperationsPage() {
                 {job.workflow_runs?.trigger ?? 'unknown trigger'} · available{' '}
                 {new Date(job.available_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
               </p>
-              {job.status === 'queued' ? <CancelRun runId={job.run_id} /> : null}
+              {job.status === 'queued' ? (
+                <CancelRun
+                  runId={job.run_id}
+                  workflow={job.workflow_runs?.workflow_definitions?.code ?? job.job_type}
+                />
+              ) : null}
             </article>
           ))}
         </section>
