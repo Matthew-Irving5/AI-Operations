@@ -4,6 +4,14 @@ Source baseline `5477b4a`. This is a static inventory. No hosted check is marked
 
 ## Return to enforced operation
 
+The private SQL singleton `site_mfa_private.site_mode` defaults to `required`.
+Only a privileged SQL owner may explicitly set `temporary-pause`. The SQL
+helper treats a missing row as required. This configuration is not yet connected
+to action gates and does not change enforcement. Before activation, reconcile
+the SQL setting with the server-side `AI_OPS_SITE_MFA_MODE` setting in each
+environment. Restore both to required and verify effective gate behaviour with
+real caller roles before final acceptance.
+
 - [ ] Review the temporary change list and restore enforcement in every affected web, Worker, Edge and SQL path. Reverse configuration changes per environment and verify effective settings. Use forward migrations for deployed changes. Preserve existing factors, original access restrictions and audit history.
 - [ ] Confirm enrolment and verification in Supabase Auth against local `supabase/config.toml` and both hosted project settings. Retest from a new session and a session issued before restoration. Unverified sessions must not retain elevated access.
 - [ ] Run positive and negative cases locally with synthetic users, then on the exact staging deployment. After acceptance repeat safe production checks on that same promoted revision. Use controlled fixtures for irreversible actions. Record unverified cases explicitly and keep the ticket open until covered.
