@@ -35,6 +35,29 @@ Deno.test("validates one bounded Planner delegation call", () => {
   ) throw new Error("planner_delegation_call_not_parsed");
 });
 
+Deno.test("Planner rejects an execution tool substituted for a valid delegation", () => {
+  const call = {
+    type: "function_call",
+    call_id: "call_planner_tool_refusal",
+    name: plannerDelegationTool.name,
+    arguments: JSON.stringify({
+      objective: "Plan a weekend trip with a rail itinerary.",
+      contextEvidenceIds: [evidenceId],
+    }),
+  };
+  const allowedEvidence = new Set([evidenceId]);
+  if (
+    parsePlannerDelegationCall({ output: [call] }, allowedEvidence).kind !==
+      "delegate"
+  ) throw new Error("bounded_travel_delegation_must_be_accepted");
+
+  const executionCall = { ...call, name: "execute_action" };
+  if (
+    parsePlannerDelegationCall({ output: [executionCall] }, allowedEvidence)
+      .kind !== "invalid"
+  ) throw new Error("unregistered_execution_tool_must_be_rejected");
+});
+
 Deno.test("rejects extra, duplicate, malformed, or multiple tool calls", () => {
   const call = {
     type: "function_call",
