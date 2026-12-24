@@ -88,13 +88,6 @@ type CalendarEvent = {
   status?: string;
   recurrence?: string[];
 };
-type DriveFile = {
-  id: string;
-  name?: string;
-  mimeType?: string;
-  modifiedTime?: string;
-  md5Checksum?: string;
-};
 type GmailMessage = { id: string; threadId?: string };
 type GmailHistory = {
   historyId?: string;
@@ -116,18 +109,6 @@ type CalendarPage = {
   nextPageToken?: string;
   nextSyncToken?: string;
 };
-type DrivePage = {
-  files?: DriveFile[];
-  nextPageToken?: string;
-  nextPageTokenForItems?: string;
-  newStartPageToken?: string;
-  changes?: Array<{
-    file?: DriveFile & { trashed?: boolean };
-    fileId?: string;
-    removed?: boolean;
-  }>;
-};
-
 type SyncOptions = {
   database: SupabaseClient;
   connectionId: string;
@@ -447,7 +428,32 @@ export async function discoverProviderSources(
       throw new GoogleSyncError("provider_page_limit");
     }
   } while (calendarPageToken);
-  const driveFiles: GoogleSourceDiscovery["driveFiles"] = [];
+  const files = await fetchSelectedDriveFiles(
+    configuration,
+    headers,
+    fetchImpl,
+    false,
+  );
+  return {
+    calendars,
+    driveFiles: files.map(({ id, name, mimeType, modifiedTime }) => ({
+      id,
+      name,
+      mimeType,
+      modifiedTime,
+    })),
+  };
+}
+
+export async function fetchSelectedDriveFiles(
+  configuration: Record<string, unknown>,
+  headers: Record<string, string>,
+  fetchImpl: typeof fetch,
+  includeChecksum: boolean,
+) {
+  const driveFiles: Array<
+    GoogleSourceDiscovery["driveFiles"][number] & { checksum: string | null }
+  > = [];
   const selected = configuration.selected_drive_file_ids ?? [];
   if (
     !Array.isArray(selected) || selected.length > 100 ||
@@ -461,7 +467,9 @@ export async function discoverProviderSources(
     );
   }
   const params = new URLSearchParams({
-    fields: "id,name,mimeType,modifiedTime,trashed",
+    fields: includeChecksum
+      ? "id,name,mimeType,modifiedTime,trashed,md5Checksum"
+      : "id,name,mimeType,modifiedTime,trashed",
   });
   for (const id of new Set<string>(selected)) {
     let response: Response;
@@ -495,9 +503,22 @@ export async function discoverProviderSources(
         "drive_files",
       );
     }
-    driveFiles.push(file);
+    const checksum = includeChecksum && "md5Checksum" in payload
+      ? payload.md5Checksum
+      : null;
+    if (
+      checksum !== null &&
+      (typeof checksum !== "string" || !/^[a-f0-9]{32}$/i.test(checksum))
+    ) {
+      throw new GoogleSyncError(
+        "drive_metadata_invalid",
+        response.status,
+        "drive_files",
+      );
+    }
+    driveFiles.push({ ...file, checksum });
   }
-  return { calendars, driveFiles };
+  return driveFiles;
 }
 
 async function sha256(value: string): Promise<string> {
@@ -1016,140 +1037,32 @@ export async function syncGoogleConnection({
 
   try {
     drive = await runSelectedDriveSync(connection.configuration, async () => {
-      const configuredFiles = selectedIds(
+      // Validate the entire selection before writing. A missing or revoked file is
+      // a failed refresh, never evidence that an earlier import should be deleted.
+      const files = await fetchSelectedDriveFiles(
         connection.configuration,
-        "selected_drive_file_ids",
+        headers,
+        fetchImpl,
+        true,
       );
-      const previousCursor = await readCursor(
-        database,
-        connection.id,
-        "drive",
-        "selected",
-      );
-      let driveCursor = previousCursor;
-      let driveStatus = 200;
-      let count = 0;
-      const persistFiles = async (
-        files: Array<DriveFile & { trashed?: boolean }>,
-      ) => {
-        for (const file of files) {
-          if (!file.id) continue;
-          const selected = !configuredFiles.enabled ||
-            configuredFiles.ids.has(file.id);
-          if (configuredFiles.enabled && !selected) continue;
-          if (!file.name || !file.mimeType) continue;
-          const stored = await database.from("google_drive_files").upsert({
-            user_id: connection.user_id,
-            connection_id: connection.id,
-            drive_file_id: file.id,
-            name: file.name,
-            mime_type: file.mimeType,
-            modified_at: file.modifiedTime ?? null,
-            checksum: file.md5Checksum ?? null,
-            selected,
-            deleted_at: file.trashed ? currentTime.toISOString() : null,
-          }, { onConflict: "connection_id,drive_file_id" });
-          if (stored.error) throw new GoogleSyncError("persistence_failed");
-          if (selected && !file.trashed) {
-            count += 1;
-            drivePersisted = count;
-          }
-        }
-      };
-      const markRemoved = async (fileId: string) => {
-        const removed = await database.from("google_drive_files").update({
-          deleted_at: currentTime.toISOString(),
-          selected: false,
-        }).eq("connection_id", connection.id).eq("drive_file_id", fileId);
-        if (removed.error) throw new GoogleSyncError("persistence_failed");
-        count += 1;
-        drivePersisted = count;
-      };
-      if (!previousCursor) {
-        const tokenResponse = await fetchImpl(
-          "https://www.googleapis.com/drive/v3/changes/startPageToken",
-          { headers },
-        );
-        const tokenPayload = await readJson(tokenResponse) as {
-          startPageToken?: string;
-        } | null;
-        driveStatus = tokenResponse.status;
-        if (!tokenResponse.ok || !tokenPayload?.startPageToken) {
-          throw new GoogleSyncError("provider_request_failed");
-        }
-        const files: DriveFile[] = [];
-        let pageToken: string | undefined;
-        let pageCount = 0;
-        do {
-          const params = new URLSearchParams({
-            pageSize: "100",
-            fields:
-              "files(id,name,mimeType,modifiedTime,md5Checksum,trashed),nextPageToken",
-          });
-          if (pageToken) params.set("pageToken", pageToken);
-          const response = await fetchImpl(
-            `https://www.googleapis.com/drive/v3/files?${params}`,
-            { headers },
-          );
-          const payload = await readJson(response) as DrivePage | null;
-          driveStatus = response.status;
-          if (!response.ok || !payload) {
-            throw new GoogleSyncError("provider_request_failed");
-          }
-          files.push(...(payload.files ?? []));
-          pageToken = payload.nextPageToken;
-          pageCount += 1;
-          if (pageCount > MAX_PROVIDER_PAGES) {
-            throw new GoogleSyncError("provider_page_limit");
-          }
-        } while (pageToken);
-        await persistFiles(files);
-        driveCursor = tokenPayload.startPageToken;
-      }
-      let changesPageToken = driveCursor ?? "";
-      let changesPageCount = 0;
-      let nextStartPageToken: string | undefined;
-      do {
-        const params = new URLSearchParams({
-          pageToken: changesPageToken,
-          pageSize: "100",
-          includeRemoved: "true",
-          fields:
-            "changes(file(id,name,mimeType,modifiedTime,md5Checksum,trashed),fileId,removed),nextPageToken,newStartPageToken",
-        });
-        const response = await fetchImpl(
-          `https://www.googleapis.com/drive/v3/changes?${params}`,
-          { headers },
-        );
-        const payload = await readJson(response) as DrivePage | null;
-        driveStatus = response.status;
-        if (!response.ok || !payload) {
-          throw new GoogleSyncError("provider_request_failed");
-        }
-        for (const change of payload.changes ?? []) {
-          if (change.removed || !change.file) {
-            if (change.fileId) await markRemoved(change.fileId);
-          } else {
-            await persistFiles([change.file]);
-          }
-        }
-        changesPageToken = payload.nextPageToken ?? "";
-        nextStartPageToken = payload.newStartPageToken ?? nextStartPageToken;
-        changesPageCount += 1;
-        if (changesPageCount > MAX_PROVIDER_PAGES) {
-          throw new GoogleSyncError("provider_page_limit");
-        }
-      } while (changesPageToken);
-      driveCursor = nextStartPageToken ?? driveCursor;
-      if (!driveCursor) throw new GoogleSyncError("provider_cursor_missing");
       driveProviderComplete = true;
-      await writeCursor(
-        database,
-        connection,
-        "drive",
-        "selected",
-        driveCursor,
-      );
+      const rows = files.map((file) => ({
+        user_id: connection.user_id,
+        connection_id: connection.id,
+        drive_file_id: file.id,
+        name: file.name,
+        mime_type: file.mimeType,
+        modified_at: file.modifiedTime,
+        checksum: file.checksum,
+        selected: true,
+        deleted_at: null,
+      }));
+      const stored = await database.from("google_drive_files").upsert(rows, {
+        onConflict: "connection_id,drive_file_id",
+      });
+      if (stored.error) throw new GoogleSyncError("persistence_failed");
+      const count = rows.length;
+      drivePersisted = count;
       await setFreshness(
         database,
         connection.user_id,
@@ -1158,9 +1071,9 @@ export async function syncGoogleConnection({
         null,
         {
           operation: "google_sync",
-          provider_status: driveStatus,
+          provider_status: 200,
           persisted_count: count,
-          cursor_type: "drive_change_page_token",
+          selection_mode: "explicit_file_ids",
         },
         currentTime,
       );
