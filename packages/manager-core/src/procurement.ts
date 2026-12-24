@@ -72,6 +72,25 @@ function assess(
   return { result, preferences };
 }
 
+function evidenceNotes(c: ProcurementCandidate) {
+  const notes = [
+    'Seller ' + c.merchant + ' quality: ' + (c.sellerEvidence?.quality ?? 'unknown'),
+    'Warranty cost (minor units): ' + (c.aftercare?.warrantyCostMinor ?? 'unknown'),
+    'Return cost (minor units): ' + (c.aftercare?.returnCostMinor ?? 'unknown'),
+  ];
+  if (!c.reviews.length) notes.push('Review evidence unknown');
+  const support = new Set<string>(),
+    disputes = new Set<string>();
+  for (const review of c.reviews) {
+    notes.push(review.sourceKind + ' sample: ' + (review.sampleQuality ?? 'unknown'));
+    for (const claim of review.claims ?? []) {
+      (claim.stance === 'supports' ? support : disputes).add(claim.topic);
+    }
+  }
+  for (const topic of support)
+    if (disputes.has(topic)) notes.push('Conflicting review claims: ' + topic);
+  return notes;
+}
 export function evaluateProcurementDecision(input: ProcurementDecisionInput) {
   // Complete missing evidence explicitly before applying the strict persisted shape.
   const { request, candidates } = procurementDecisionInputSchema.parse({
@@ -110,12 +129,13 @@ export function evaluateProcurementDecision(input: ProcurementDecisionInput) {
     selectedCandidateId
       ? 'Ranked by preference score, then all-in cost, then ID. Best value uses cost then ID.'
       : 'No eligible offers.',
-    ...assessed.map(({ result: r, preferences }) =>
+    ...assessed.map(({ result: r, preferences }, index) =>
       [
         r.candidateId,
         r.status,
         'score ' + r.preferenceScore,
         ...preferences,
+        ...evidenceNotes(candidates[index]!),
         ...r.exclusionReasons,
       ].join(' · '),
     ),
@@ -131,6 +151,8 @@ export function evaluateProcurementDecision(input: ProcurementDecisionInput) {
       urls: [
         ...new Set([
           c.productUrl,
+          ...(c.sellerEvidence ? [c.sellerEvidence.sourceUrl] : []),
+          ...(c.aftercare ? [c.aftercare.sourceUrl] : []),
           ...c.offer.sourceUrls,
           ...c.assessments.flatMap((a) => a.evidenceUrls),
           ...c.reviews.map((r) => r.sourceUrl),

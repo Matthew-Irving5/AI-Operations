@@ -124,3 +124,56 @@ it('rejects currency changes and repeated assessments', () => {
   c.assessments.push(c.assessments[0]!);
   expect(() => evaluate(input(c))).toThrow();
 });
+it('keeps conflicting reviews separate and explains unknown risks without changing eligibility', () => {
+  const c = candidate();
+  const retrievedAt = '2026-12-21T09:00:00Z';
+  const review = { retrievedAt, rating: 5, reviewCount: null, summary: 'Battery test' };
+  c.reviews = [
+    {
+      ...review,
+      sourceKind: 'manufacturer',
+      sourceUrl: url,
+      claims: [{ topic: 'battery', stance: 'supports', detail: 'Lasts all day' }],
+    },
+    {
+      ...review,
+      sourceKind: 'independent',
+      sourceUrl: 'https://review.example.org',
+      sampleQuality: 'limited',
+      claims: [{ topic: 'battery', stance: 'disputes', detail: 'Lasts two hours' }],
+    },
+  ];
+  c.aftercare = {
+    sourceUrl: 'https://example.org/terms',
+    retrievedAt,
+    warrantyCostMinor: 0,
+    returnCostMinor: null,
+  };
+  c.sellerEvidence = { sourceUrl: 'https://example.org/seller', retrievedAt, quality: 'concerns' };
+  const data = input(c);
+  const { rankedShortlist, sources, ...decision } = evaluate(data);
+  const notes = decision.rankingReasons.join(' ');
+  for (const note of [
+    'manufacturer sample: unknown',
+    'independent sample: limited',
+    'Conflicting review claims: battery',
+    'Seller Store quality: concerns',
+    'Warranty cost (minor units): 0',
+    'Return cost (minor units): unknown',
+  ])
+    expect(notes).toContain(note);
+  expect(sources[0]?.urls).toContain(c.sellerEvidence.sourceUrl);
+  expect(rankedShortlist).toEqual(evaluate(input(candidate())).rankedShortlist);
+  expect(
+    procurementDecisionRecordSchema.parse({ ...data, ...decision, version: 1 }).candidates[0]
+      ?.reviews,
+  ).toEqual(c.reviews);
+  c.assessments[0]!.result = 'incompatible';
+  expect(evaluate(data).results[0]?.status).toBe('excluded');
+});
+it('keeps missing terms and seller quality unknown', () => {
+  const notes = evaluate(input(candidate())).rankingReasons.join(' ');
+  expect(notes).toContain('Seller Store quality: unknown');
+  expect(notes).toContain('Warranty cost (minor units): unknown');
+  expect(notes).toContain('Review evidence unknown');
+});
