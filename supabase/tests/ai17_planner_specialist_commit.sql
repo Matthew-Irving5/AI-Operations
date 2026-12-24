@@ -1,4 +1,14 @@
 begin;
+
+-- Reservation tests need a current verified price without relying on the age
+-- of the migration seed. This synthetic row is rolled back with the test.
+insert into public.model_pricing(
+  model_id,effective_from,input_per_million,cached_input_per_million,
+  output_per_million,source_url,verified_at
+)
+select id,now()-interval '1 minute',1,1,1,
+  'https://developers.openai.com/api/docs/models/compare',now()
+from public.ai_model_catalog where model_id='gpt-5.6-luna';
 select plan(15);
 
 select is(
