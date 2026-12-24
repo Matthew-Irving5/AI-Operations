@@ -1,5 +1,5 @@
 begin;
-select plan(48);
+select plan(54);
 
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
   email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -202,6 +202,20 @@ select is(public.update_google_source_selection(
   '50000000-0000-4000-8000-000000000005'
 ), '{"code":"mfa_gate_invalid_action"}'::jsonb,
   'source selection rejects a gate for another action');
+insert into public.connections(id,user_id,provider,account_label,account_role,environment,status,sync_enabled,scopes)
+values ('60000000-0000-4000-8000-000000000075','00000000-0000-0000-0000-000000000101',
+ 'google','synthetic-mailbox@example.invalid','ai_operations_mailbox_staging','staging','connected',true,
+ array['openid','email','https://www.googleapis.com/auth/gmail.readonly','https://www.googleapis.com/auth/gmail.send']);
+set local role authenticated;
+select is(public.update_google_source_selection(
+ '60000000-0000-4000-8000-000000000075','{}','{drive-file-1}','50000000-0000-4000-8000-000000000006'
+)->>'code','connection_unavailable','mailbox role cannot select personal Drive metadata');
+select is(public.update_google_source_selection(
+ '60000000-0000-4000-8000-000000000001','{}','{../other}','50000000-0000-4000-8000-000000000006'
+)->>'code','invalid_source_selection','direct calls reject invalid Drive identifiers');
+reset role;
+insert into public.google_drive_files(user_id,connection_id,drive_file_id,name,mime_type,selected)
+values ('00000000-0000-0000-0000-000000000101','60000000-0000-4000-8000-000000000001','previous-file','Synthetic','text/plain',true);
 select is((public.update_google_source_selection(
   '60000000-0000-4000-8000-000000000001', '{calendar@example.com}', '{drive-file-1}',
   '50000000-0000-4000-8000-000000000006'
@@ -213,6 +227,20 @@ select is((select consumed_at is not null from public.mfa_action_gates
   where id = '50000000-0000-4000-8000-000000000006'), true,
   'source selection consumes its gate exactly once');
 
+select ok(exists(select from public.google_drive_files where connection_id='60000000-0000-4000-8000-000000000001'
+ and drive_file_id='previous-file' and not selected and deleted_at is null and name='Synthetic'),
+ 'deselection preserves the prior metadata and disables future imports');
+select is(public.update_google_source_selection(
+ '60000000-0000-4000-8000-000000000001','{}','{}','50000000-0000-4000-8000-000000000006'
+)->>'code','mfa_gate_replayed','a retry cannot reuse the consumed gate');
+insert into public.mfa_action_gates(id,user_id,action_key,expires_at,created_at)
+values ('50000000-0000-4000-8000-000000000075','00000000-0000-0000-0000-000000000101',
+ 'connection_scope_change',now()+interval '2 minutes',now());
+select is(public.update_google_source_selection(
+ '60000000-0000-4000-8000-000000000001','{calendar@example.com}','{drive-file-1}','50000000-0000-4000-8000-000000000075'
+)->>'status','updated','unchanged selection succeeds with a new valid gate');
+select is((select count(*) from public.audit_events where target_id='60000000-0000-4000-8000-000000000001'
+ and action_type='google_source_selection_changed'),1::bigint,'identical selection emits no duplicate change');
 -- Exercise the actual database roles as well as JWT claims.
 set local role anon;
 select throws_ok(
