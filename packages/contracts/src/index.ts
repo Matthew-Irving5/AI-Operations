@@ -5,6 +5,8 @@ export * from './conversations.ts';
 export * from './evidence.ts';
 export * from './execution.ts';
 export * from './observability.ts';
+export * from './technology-radar.ts';
+export * from './technology-radar-recommendation.ts';
 
 export const capabilitySchema = z.enum([
   'view_sensitive_data',
@@ -58,6 +60,7 @@ export const notificationRequestSchema = z.object({
   correlationId: z.string().uuid(),
 });
 export * from './career-opportunity.ts';
+export * from './career-opportunity-fit.ts';
 export * from './procurement.ts';
 export * from './travel.ts';
 export * from './travel-travellers.ts';

@@ -900,6 +900,84 @@ export type Database = {
           },
         ];
       };
+      career_radar_observations: {
+        Row: {
+          category: string;
+          change_kind: string;
+          claim: string;
+          created_at: string;
+          evidence_reference_id: string | null;
+          fingerprint: string;
+          id: string;
+          maturity: string;
+          overlap: string;
+          published_at: string;
+          rationale: string;
+          request_hash: string;
+          request_id: string;
+          retrieved_at: string;
+          revision: number;
+          status: string;
+          technology_key: string;
+          user_id: string;
+        };
+        Insert: {
+          category: string;
+          change_kind: string;
+          claim: string;
+          created_at?: string;
+          evidence_reference_id?: string | null;
+          fingerprint: string;
+          id?: string;
+          maturity: string;
+          overlap: string;
+          published_at: string;
+          rationale: string;
+          request_hash: string;
+          request_id: string;
+          retrieved_at: string;
+          revision: number;
+          status: string;
+          technology_key: string;
+          user_id: string;
+        };
+        Update: {
+          category?: string;
+          change_kind?: string;
+          claim?: string;
+          created_at?: string;
+          evidence_reference_id?: string | null;
+          fingerprint?: string;
+          id?: string;
+          maturity?: string;
+          overlap?: string;
+          published_at?: string;
+          rationale?: string;
+          request_hash?: string;
+          request_id?: string;
+          retrieved_at?: string;
+          revision?: number;
+          status?: string;
+          technology_key?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'career_radar_observations_evidence_reference_id_user_id_fkey';
+            columns: ['evidence_reference_id', 'user_id'];
+            isOneToOne: false;
+            referencedRelation: 'evidence_references';
+            referencedColumns: ['id', 'user_id'];
+          },
+          {
+            foreignKeyName: 'career_radar_observations_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'app_users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       career_skill_evidence: {
         Row: {
           assessed_at: string;
@@ -6893,6 +6971,7 @@ export type Database = {
         };
       };
       cancel_queued_run: { Args: { p_run_id: string; p_user_id: string }; Returns: boolean };
+      career_radar_material_text: { Args: { p_text: string }; Returns: string };
       claim_canonical_action_execution: {
         Args: {
           p_execution_request_id: string;
@@ -7505,6 +7584,15 @@ export type Database = {
           p_user_id: string;
         };
         Returns: boolean;
+      };
+      record_career_radar_observation: {
+        Args: {
+          p_observation: Json;
+          p_request_id: string;
+          p_technology_key: string;
+          p_user_id: string;
+        };
+        Returns: Json;
       };
       record_instrumented_ai_reconciliation_failure: {
         Args: { p_call_id: string; p_error_code: string; p_redacted_trace?: Json };

@@ -1,8 +1,10 @@
+import stat
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from ai_operations_worker.inventory import validate_scan_roots
+from ai_operations_worker.inventory import collect, is_reparse_point, validate_scan_roots
 
 
 def test_scan_roots_are_confined_to_approved_directory(tmp_path: Path) -> None:
@@ -16,3 +18,32 @@ def test_scan_roots_are_confined_to_approved_directory(tmp_path: Path) -> None:
     for outside in (sibling, approved / ".." / "approved-other"):
         with pytest.raises(ValueError, match="scan_root_outside_approved_roots"):
             validate_scan_roots((child, outside), (approved,))
+
+
+def test_inventory_skips_junctions_and_sensitive_paths(tmp_path: Path, monkeypatch) -> None:
+    root = tmp_path / "approved"
+    root.mkdir()
+    junction = root / "junction"
+    junction.mkdir()
+    (junction / "outside.txt").write_text("synthetic")
+    for name in ("Windows", ".ssh", "node_modules"):
+        directory = root / name
+        directory.mkdir()
+        (directory / "excluded.txt").write_text("synthetic")
+    (root / ".env.local").write_text("synthetic")
+    (root / "private.pem").write_text("synthetic")
+    (root / "keep.txt").write_text("synthetic")
+    original_lstat = Path.lstat
+
+    def lstat(path: Path):
+        if path == junction:
+            return SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0x400)
+        return original_lstat(path)
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+    assert is_reparse_point(lstat(junction))
+    assert [item.filename for item in collect((root,))] == ["keep.txt"]
+    with pytest.raises(ValueError, match="scan_root_excluded_or_reparse"):
+        validate_scan_roots((junction,), (root,))
+    with pytest.raises(ValueError, match="scan_root_excluded_or_reparse"):
+        validate_scan_roots((root / "Windows",), (root,))

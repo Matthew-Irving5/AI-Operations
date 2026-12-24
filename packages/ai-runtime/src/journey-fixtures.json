@@ -1,0 +1,46 @@
+[
+  {
+    "scenario": "web-submit",
+    "channel": "web",
+    "boundary": "owner-session",
+    "conversation": "6056f246-3a7d-4d81-9a7d-c7005c914967",
+    "run": "00000000-0000-4000-8000-000000000176",
+    "correlation": "28a96d75-5045-41ee-ae9b-21dab6d26660",
+    "receipt": "owner-request-1",
+    "outcome": "accepted",
+    "recovery": "retry-after-session-expiry"
+  },
+  {
+    "scenario": "gmail-reply",
+    "channel": "gmail",
+    "boundary": "verified-mailbox",
+    "conversation": "6056f246-3a7d-4d81-9a7d-c7005c914967",
+    "run": "00000000-0000-4000-8000-000000000176",
+    "correlation": "28a96d75-5045-41ee-ae9b-21dab6d26660",
+    "receipt": "external-message-1",
+    "outcome": "recorded-untrusted",
+    "recovery": "redeliver-after-missing-callback"
+  },
+  {
+    "scenario": "mobile-snapshot",
+    "channel": "mobile",
+    "boundary": "scoped-token",
+    "conversation": null,
+    "run": "00000000-0000-4000-8000-000000000177",
+    "correlation": "00000000-0000-4000-8000-000000000178",
+    "receipt": "snapshot-1",
+    "outcome": "ingested",
+    "recovery": "retry-after-lost-response"
+  },
+  {
+    "scenario": "worker-inventory",
+    "channel": "worker",
+    "boundary": "paired-device",
+    "conversation": null,
+    "run": "00000000-0000-4000-8000-000000000179",
+    "correlation": "00000000-0000-4000-8000-000000000180",
+    "receipt": "scan-1",
+    "outcome": "verified",
+    "recovery": "resume-after-disconnect"
+  }
+]
