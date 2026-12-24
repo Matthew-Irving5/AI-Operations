@@ -4,6 +4,7 @@ export type FinanceRow = {
   description: string;
   amount: string;
   amountMinor: bigint;
+  status?: "pending" | "settled";
   balanceAfter?: string;
   balanceAfterMinor?: bigint;
 };
@@ -81,11 +82,18 @@ export function parseFinanceCsv(csv: string):
   const lines = csv.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   const header = splitCsvLine(lines[0] ?? "");
   const headerText = header?.map((item) => item.toLowerCase()).join(",");
-  const hasBalance = headerText === "id,date,description,amount,balance_after";
-  if (headerText !== "id,date,description,amount" && !hasBalance) {
+  const hasBalance =
+    headerText === "id,date,description,amount,balance_after" ||
+    headerText === "id,date,description,amount,balance_after,status";
+  const hasStatus = headerText === "id,date,description,amount,status" ||
+    headerText === "id,date,description,amount,balance_after,status";
+  if (
+    headerText !== "id,date,description,amount" && !hasBalance && !hasStatus
+  ) {
     return {
       code: "unsupported_statement_format",
-      detail: "Use id,date,description,amount with optional balance_after.",
+      detail:
+        "Use id,date,description,amount with optional balance_after and final status.",
     };
   }
   const rows: FinanceRow[] = [];
@@ -100,11 +108,13 @@ export function parseFinanceCsv(csv: string):
     const balanceAfterMinor = balanceAfter === undefined
       ? undefined
       : parseMoneyToMinorUnits(balanceAfter);
+    const status = hasStatus ? fields?.[hasBalance ? 5 : 4] : "settled";
     if (
-      !fields || fields.length !== (hasBalance ? 5 : 4) ||
+      !fields || fields.length !== 4 + Number(hasBalance) + Number(hasStatus) ||
       balanceAfterMinor === null || !fields[0] || !isCalendarDate(date) ||
       !fields[2] ||
-      amountMinor === null || amountMinor === 0n
+      amountMinor === null || amountMinor === 0n ||
+      (status !== "pending" && status !== "settled")
     ) {
       return {
         code: "statement_parse_failed",
@@ -128,6 +138,7 @@ export function parseFinanceCsv(csv: string):
       description: fields[2],
       amount,
       amountMinor,
+      status,
       ...(balanceAfter !== undefined && balanceAfterMinor != null
         ? { balanceAfter, balanceAfterMinor }
         : {}),
@@ -156,7 +167,8 @@ export function deriveFinanceClose(
   const ordered = [...rows].sort((left, right) =>
     left.transactionDate.localeCompare(right.transactionDate)
   );
-  const amountTotalMinor = rows.reduce(
+  const settled = rows.filter((row) => row.status !== "pending");
+  const amountTotalMinor = settled.reduce(
     (total, row) => total + row.amountMinor,
     0n,
   );
@@ -167,6 +179,7 @@ export function deriveFinanceClose(
     ? null
     : parseMoneyToMinorUnits(closingBalance);
   const blockers: string[] = [];
+  if (!settled.length) blockers.push("no_settled_transactions");
   if (openingBalance !== undefined && openingMinor === null) {
     blockers.push("opening_balance_invalid");
   }
@@ -175,7 +188,7 @@ export function deriveFinanceClose(
   }
   if (openingMinor === null) blockers.push("opening_balance_missing");
   if (closingMinor === null) blockers.push("closing_balance_missing");
-  const calculatedClosingMinor = openingMinor === null
+  const calculatedClosingMinor = openingMinor === null || !settled.length
     ? null
     : openingMinor + amountTotalMinor;
   const reconciled = calculatedClosingMinor !== null && closingMinor !== null &&
