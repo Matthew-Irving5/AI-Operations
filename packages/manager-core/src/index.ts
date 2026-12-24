@@ -341,3 +341,4 @@ export class SyntheticSystemsManager implements OperationsManager {
     return [];
   }
 }
+export * from './procurement';
