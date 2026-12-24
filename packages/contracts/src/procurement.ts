@@ -124,7 +124,7 @@ export const procurementCandidateResultSchema = z
     rank: z.int().positive().nullable(),
     totalCostMinor: money,
     priceConfidence: z.enum(['current_verified', 'indicative', 'historical', 'unknown']),
-    preferenceScore: z.int().nonnegative(),
+    preferenceScore: z.int().nonnegative().max(2400),
     exclusionReasons: z.array(prose),
   })
   .refine(
@@ -167,6 +167,8 @@ export const procurementDecisionRecordSchema = procurementDecisionInputSchema
           return result.status === 'unresolved';
         if (total > request.maxTotalCostMinor || checks.some((a) => a.result === 'incompatible'))
           return result.status === 'excluded';
+        if (offer.priceType !== 'current_offer' || !offer.sourceUrls.length)
+          return result.status === 'unresolved';
         return result.status === 'eligible';
       })
     );

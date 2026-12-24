@@ -200,3 +200,21 @@ describe('procurement v1', () => {
     expect(record.safeParse({ ...decision, candidates }).success).toBe(false);
   });
 });
+it.each([
+  { priceType: 'list_price' },
+  { priceType: 'historical' },
+  { priceType: 'indicative' },
+  { sourceUrls: [] },
+])('requires current sourced prices for eligibility %#', (patch) => {
+  const candidates = [{ ...candidate, offer: { ...offer, ...patch } }];
+  expect(record.safeParse({ ...decision, candidates }).success).toBe(false);
+  expect(
+    record.safeParse({
+      ...decision,
+      candidates,
+      results: [{ ...result, rank: null, status: 'unresolved', priceConfidence: 'unknown' }],
+      selectedCandidateId: null,
+      bestValueCandidateId: null,
+    }).success,
+  ).toBe(true);
+});
