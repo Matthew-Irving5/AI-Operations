@@ -38,3 +38,39 @@ export const technologyRadarObservationSchema = z
   );
 
 export type TechnologyRadarObservation = z.infer<typeof technologyRadarObservationSchema>;
+
+const materialFields = ['claim', 'category', 'maturity', 'overlap', 'status'] as const;
+type MaterialField = (typeof materialFields)[number];
+
+function materialValues(observation: TechnologyRadarObservation) {
+  return materialFields.map((field) => observation[field].replace(/\s+/g, ' ').trim());
+}
+
+// Retrieval metadata and explanatory rationale do not change the assessed capability.
+export async function technologyRadarFingerprint(input: TechnologyRadarObservation): Promise<string> {
+  const observation = technologyRadarObservationSchema.parse(input);
+  const bytes = new TextEncoder().encode(JSON.stringify(materialValues(observation)));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Compare observations for the same technology and user, as selected by the caller.
+export async function compareTechnologyRadarObservations(
+  previous: TechnologyRadarObservation | null,
+  current: TechnologyRadarObservation,
+) {
+  const next = technologyRadarObservationSchema.parse(current);
+  const fingerprint = await technologyRadarFingerprint(next);
+  if (previous === null) {
+    return { kind: 'new', fingerprint, changedFields: [] as MaterialField[] } as const;
+  }
+  const prior = technologyRadarObservationSchema.parse(previous);
+  const before = materialValues(prior);
+  const after = materialValues(next);
+  const changedFields = materialFields.filter((_, index) => before[index] !== after[index]);
+  return {
+    kind: changedFields.length ? 'changed' : 'unchanged',
+    fingerprint,
+    changedFields,
+  } as const;
+}
