@@ -67,3 +67,8 @@ alter table public.career_opportunities
       end
     ) is true
   );
+
+-- Only the posting writer needs these fields. No read, mutation of existing
+-- rows, status assignment or delegation of privileges is required.
+grant insert (id,user_id,title,organisation,source_url,retrieved_at,opportunity_evidence)
+  on public.career_opportunities to service_role;

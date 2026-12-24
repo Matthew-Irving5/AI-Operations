@@ -43,8 +43,15 @@ select jsonb_build_object(
 select ok(not has_table_privilege('anon','public.career_opportunities','select,insert,update')
   and not has_table_privilege('authenticated','public.career_opportunities','insert,update'),
   'browser roles cannot directly write opportunity evidence');
-select ok(has_table_privilege('service_role','public.career_opportunities','select,insert,update'),
-  'service role retains the existing opportunity write boundary');
+select is(
+  (select array_agg(a.attname::text order by a.attname)
+   from pg_attribute a cross join lateral aclexplode(a.attacl) x
+   where a.attrelid='public.career_opportunities'::regclass
+     and x.grantee='service_role'::regrole and x.privilege_type='INSERT' and not x.is_grantable),
+  array['id','opportunity_evidence','organisation','retrieved_at','source_url','title','user_id'],
+  'service role has exactly the seven non-grantable posting insert columns');
+select ok(not has_table_privilege('service_role','public.career_opportunities','insert'),
+  'posting writer cannot supply arbitrary columns');
 select ok((select relrowsecurity from pg_class where oid='public.career_opportunities'::regclass),
   'opportunity rows remain protected by RLS');
 

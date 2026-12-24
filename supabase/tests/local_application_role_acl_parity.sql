@@ -30,7 +30,12 @@ SELECT is(
 );
 
 SELECT is(
-  (SELECT md5(coalesce(string_agg(c.relname||'.'||a.attname||'|'||CASE WHEN x.grantee=0 THEN 'PUBLIC' ELSE r.rolname END||'|'||x.privilege_type||'|'||x.is_grantable::text, E'\n' ORDER BY c.relname,a.attname,CASE WHEN x.grantee=0 THEN 'PUBLIC' ELSE r.rolname END,x.privilege_type,x.is_grantable),'')) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(a.attacl) x LEFT JOIN pg_roles r ON r.oid=x.grantee WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL AND (x.grantee=0 OR r.rolname IN ('anon','authenticated','service_role'))),
+  (SELECT md5(coalesce(string_agg(c.relname||'.'||a.attname||'|'||CASE WHEN x.grantee=0 THEN 'PUBLIC' ELSE r.rolname END||'|'||x.privilege_type||'|'||x.is_grantable::text, E'\n' ORDER BY c.relname,a.attname,CASE WHEN x.grantee=0 THEN 'PUBLIC' ELSE r.rolname END,x.privilege_type,x.is_grantable),'')) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(a.attacl) x LEFT JOIN pg_roles r ON r.oid=x.grantee WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+    -- AI-130 checks the exact seven writer grants in ai130_opportunity_evidence.sql.
+    AND NOT (c.relname='career_opportunities' AND x.grantee='service_role'::regrole
+      AND x.privilege_type='INSERT' AND NOT x.is_grantable
+      AND a.attname IN ('id','user_id','title','organisation','source_url','retrieved_at','opportunity_evidence'))
+    AND (x.grantee=0 OR r.rolname IN ('anon','authenticated','service_role'))),
   'ee804668ba01c2706229dac649e0fade',
   'local column ACL tuples match the captured staging baseline plus the reviewed AI-13 schedule update grant'
 );
