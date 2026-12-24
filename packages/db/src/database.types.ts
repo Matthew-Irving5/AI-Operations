@@ -7299,6 +7299,20 @@ export type Database = {
         };
         Returns: string;
       };
+      create_owned_conversation: {
+        Args: {
+          p_correlation_id: string;
+          p_gmail_thread_id?: string;
+          p_manager_code: string;
+          p_originating_channel: Database['public']['Enums']['conversation_origin_channel'];
+          p_subject: string;
+          p_user_id: string;
+        };
+        Returns: {
+          conversation_id: string;
+          created: boolean;
+        }[];
+      };
       create_procurement_revision_request: {
         Args: {
           p_hard_cap: number;
