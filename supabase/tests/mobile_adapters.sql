@@ -1,5 +1,5 @@
 begin;
-select plan(69);
+select plan(73);
 
 insert into public.apple_bridge_devices(id, user_id, label, token_hash, token_prefix)
 values ('00000000-0000-4000-8000-000000000301',
@@ -355,6 +355,33 @@ select is((select count(*) from public.mobile_calendar_event_items
       where record_id='31000000-0000-4000-8000-000000000007')
       and adapter_name='calendar' and adapter_version='v1'), 2::bigint,
   'Successful retry replay leaves one canonical row and one provenance row');
+
+-- Unknown Health metrics remain raw evidence and never become canonical samples.
+select public.ingest_mobile_snapshot(
+  repeat('3', 64), 1,
+  '30000000-0000-4000-8000-000000000041',
+  '30000000-0000-4000-8000-000000000042',
+  'ios-shortcut', '1.0.0', '2026-08-22T12:00:00+01:00', repeat('8', 64),
+  '[{"source":"health","requested":true,"captured":true,"captured_at":"2026-08-22T12:00:00+01:00","record_count":1,"error":null}]'::jsonb,
+  '[{"record_id":"34000000-0000-4000-8000-000000000001","source":"health","kind":"health_sample","external_id":null,"source_created_at":null,"source_modified_at":null,"canonical_hash":"8888888888888888888888888888888888888888888888888888888888888888","payload":{"type":"Unsupported metric","value":"12","unit":"count","start_at":"2026-08-22T10:00:00+01:00","end_at":"2026-08-22T11:00:00+01:00","duration":"1 hour","source_name":"Synthetic","name":"Unsupported metric"},"raw_record":{"fixture":"unsupported metric"},"ingest_status":"accepted","reject_reason":null}]'::jsonb
+);
+select public.adapt_mobile_snapshot(repeat('3', 64), '30000000-0000-4000-8000-000000000041');
+select is((select count(*) from public.mobile_ingestion_records
+  where record_id='34000000-0000-4000-8000-000000000001'), 1::bigint,
+  'Unsupported Health metric retains its raw receipt');
+select is((select n.status from public.mobile_health_sample_normalizations n
+  join public.mobile_health_sample_items h on h.id=n.health_sample_id
+  join public.mobile_ingestion_records r on r.id=h.raw_record_id
+  where r.record_id='34000000-0000-4000-8000-000000000001'), 'deferred_unknown_type',
+  'Unsupported Health metric has an observable normalization outcome');
+select is(public.promote_mobile_health_snapshot(repeat('3', 64),
+  '30000000-0000-4000-8000-000000000041')->>'promoted', '0',
+  'Unsupported Health metric cannot be promoted');
+select is((select count(*) from public.health_samples s
+  join public.mobile_health_sample_items h on h.id::text=s.external_id
+  join public.mobile_ingestion_records r on r.id=h.raw_record_id
+  where r.record_id='34000000-0000-4000-8000-000000000001'), 0::bigint,
+  'Unsupported Health metric creates no canonical observation');
 
 select * from finish();
 rollback;
