@@ -25,10 +25,7 @@ create table public.career_radar_observations (
   check (status <> 'verified' or evidence_reference_id is not null)
 );
 alter table public.career_radar_observations enable row level security;
-create policy career_radar_read on public.career_radar_observations for select to authenticated
-  using (user_id = auth.uid() and public.is_allowed_aal2());
 revoke all on public.career_radar_observations from public, anon, authenticated, service_role;
-grant select on public.career_radar_observations to authenticated;
 
 -- Match JavaScript's whitespace normalization used by the contract fingerprint.
 create function public.career_radar_material_text(p_text text) returns text

@@ -43,13 +43,13 @@ select ok(not has_function_privilege('service_role','public.career_radar_materia
   and not has_function_privilege('authenticated','public.career_radar_material_text(text)','EXECUTE')
   and not has_function_privilege('anon','public.career_radar_material_text(text)','EXECUTE'),
   'Fingerprint helper remains private');
-select ok(has_table_privilege('authenticated','public.career_radar_observations','SELECT')
+select ok(not has_table_privilege('authenticated','public.career_radar_observations','SELECT')
   and not has_table_privilege('anon','public.career_radar_observations','SELECT')
   and not has_table_privilege('service_role','public.career_radar_observations',
     'SELECT,INSERT,UPDATE,DELETE')
   and not has_table_privilege('authenticated','public.career_radar_observations',
     'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),
-  'Table grants permit only authenticated reads');
+  'Direct table access is restricted to the owner');
 select throws_ok($$select pg_temp.radar('00000000-0000-4000-8000-000000000134',
   (select observation from radar_fixture),'00000000-0000-4000-8000-000000000132')$$,
   '42501','radar_evidence_not_owned','Cross-user evidence denied');

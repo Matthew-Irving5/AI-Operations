@@ -9,8 +9,6 @@ WITH grants AS (
   CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r',c.relowner))) a
   LEFT JOIN pg_roles r ON r.oid=a.grantee
   WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
-    -- AI-131 is checked against its exact grants in ai131_radar_observations.sql.
-    AND c.relname <> 'career_radar_observations'
     -- PostgreSQL 17 adds MAINTAIN, which is an engine maintenance privilege
     -- outside the app-role contract represented by this fingerprint.
     AND a.privilege_type <> 'MAINTAIN'
