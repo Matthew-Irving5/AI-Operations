@@ -11,7 +11,7 @@ WITH grants AS (
   WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
     -- PostgreSQL 17 adds MAINTAIN, which is an engine maintenance privilege
     -- outside the app-role contract represented by this fingerprint.
-    AND c.relname <> 'health_training_plan_versions' -- exact grants checked in ai125_training_plan_versions.sql
+    AND c.relname NOT IN ('health_training_plan_versions','health_training_session_outcomes') -- exact grants checked in AI-125 tests
     AND a.privilege_type <> 'MAINTAIN'
     AND (a.grantee=0 OR r.rolname IN ('anon','authenticated','service_role'))
   UNION ALL
