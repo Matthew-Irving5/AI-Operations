@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(18);
 
 alter table public.app_users drop constraint app_users_email_check;
 insert into auth.users(id,email) values
@@ -34,6 +34,22 @@ select ok(not has_table_privilege('authenticated','public.career_radar_observati
 select ok(not has_function_privilege('authenticated',
   'public.record_career_radar_observation(uuid,text,uuid,jsonb)','EXECUTE'),
   'Browser cannot invoke privileged recorder');
+select ok(has_function_privilege('service_role',
+  'public.record_career_radar_observation(uuid,text,uuid,jsonb)','EXECUTE')
+  and not has_function_privilege('anon',
+    'public.record_career_radar_observation(uuid,text,uuid,jsonb)','EXECUTE'),
+  'Only service role can invoke the recorder');
+select ok(not has_function_privilege('service_role','public.career_radar_material_text(text)','EXECUTE')
+  and not has_function_privilege('authenticated','public.career_radar_material_text(text)','EXECUTE')
+  and not has_function_privilege('anon','public.career_radar_material_text(text)','EXECUTE'),
+  'Fingerprint helper remains private');
+select ok(has_table_privilege('authenticated','public.career_radar_observations','SELECT')
+  and not has_table_privilege('anon','public.career_radar_observations','SELECT')
+  and not has_table_privilege('service_role','public.career_radar_observations',
+    'SELECT,INSERT,UPDATE,DELETE')
+  and not has_table_privilege('authenticated','public.career_radar_observations',
+    'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),
+  'Table grants permit only authenticated reads');
 select throws_ok($$select pg_temp.radar('00000000-0000-4000-8000-000000000134',
   (select observation from radar_fixture),'00000000-0000-4000-8000-000000000132')$$,
   '42501','radar_evidence_not_owned','Cross-user evidence denied');

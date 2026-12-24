@@ -51,3 +51,53 @@ it('redacts database errors and rejects mismatched fingerprints', async () => {
   await expect(persistence.record(input)).rejects.toThrow('career_radar_persistence_failed');
   await expect(persistence.record(input)).rejects.toThrow('career_radar_persistence_response_invalid');
 });
+
+it('suppresses duplicate, unchanged and unverified attention', async () => {
+  const verified = technologyRadarObservationSchema.parse({
+    ...observation,
+    status: 'verified',
+    evidence: {
+      contractVersion: 1,
+      id: '00000000-0000-4000-8000-000000000133',
+      userId: input.userId,
+      sourceType: 'external_url',
+      sourceObjectId: null,
+      researchSourceId: null,
+      sourceRecordTable: null,
+      sourceRecordId: null,
+      sourceUrl: 'https://example.test/release',
+      sourceKey: null,
+      title: 'Synthetic release',
+      sha256: null,
+      capturedAt: null,
+      retrievedAt: observation.retrievedAt,
+      verificationMethod: 'authoritative_url',
+      confidence: 'high',
+      expiresAt: null,
+      workflowRunId: null,
+      aiCallId: null,
+      traceEventId: null,
+      promptVersionId: null,
+      modelId: null,
+      provenance: {},
+      createdAt: observation.retrievedAt,
+    },
+  });
+  const fingerprint = await technologyRadarFingerprint(verified);
+  const uncertainFingerprint = await technologyRadarFingerprint(observation);
+  const rpc = vi.fn()
+    .mockResolvedValueOnce({ data: { id: input.requestId, kind: 'new', fingerprint, replay: false } })
+    .mockResolvedValueOnce({ data: { id: input.requestId, kind: 'new', fingerprint, replay: true } })
+    .mockResolvedValueOnce({ data: { id: input.requestId, kind: 'unchanged', fingerprint, replay: false } })
+    .mockResolvedValueOnce({ data: {
+      id: input.requestId, kind: 'changed', fingerprint: uncertainFingerprint, replay: false,
+    } });
+  const persistence = createCareerRadarPersistence({ rpc });
+  const verifiedInput = { ...input, observation: verified };
+  expect((await persistence.recordForAttention(verifiedInput)).attentionEligible).toBe(true);
+  expect((await persistence.recordForAttention(verifiedInput)).attentionEligible).toBe(false);
+  expect((await persistence.recordForAttention(verifiedInput)).attentionEligible).toBe(false);
+  const uncertain = await persistence.recordForAttention(input);
+  expect(uncertain.attentionEligible).toBe(false);
+  expect(uncertain.recommendation.kind).toBe('watch');
+});

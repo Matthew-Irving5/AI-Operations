@@ -9,6 +9,8 @@ WITH grants AS (
   CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r',c.relowner))) a
   LEFT JOIN pg_roles r ON r.oid=a.grantee
   WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
+    -- AI-131 is checked against its exact grants in ai131_radar_observations.sql.
+    AND c.relname <> 'career_radar_observations'
     -- PostgreSQL 17 adds MAINTAIN, which is an engine maintenance privilege
     -- outside the app-role contract represented by this fingerprint.
     AND a.privilege_type <> 'MAINTAIN'
@@ -49,6 +51,8 @@ WITH grants AS (
     AND p.oid NOT IN (
       -- Current recurring cap read is checked in rpc_security.sql.
       to_regprocedure('public.current_recurring_cap()'),
+      -- AI-131 recorder is checked against its exact grants in ai131_radar_observations.sql.
+      to_regprocedure('public.record_career_radar_observation(uuid,text,uuid,jsonb)'),
       -- AI-19's transition RPC is separately checked in rpc_security.sql.
       to_regprocedure('public.transition_ai14_contract_handoff(uuid,uuid,public.handoff_status,boolean)'),
       to_regprocedure('public.claim_job_queue_internal(text,integer,uuid)'),
