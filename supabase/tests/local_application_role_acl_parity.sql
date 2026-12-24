@@ -11,6 +11,7 @@ WITH grants AS (
   WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
     -- PostgreSQL 17 adds MAINTAIN, which is an engine maintenance privilege
     -- outside the app-role contract represented by this fingerprint.
+    AND c.relname <> 'health_training_plan_versions' -- exact grants checked in ai125_training_plan_versions.sql
     AND a.privilege_type <> 'MAINTAIN'
     AND (a.grantee=0 OR r.rolname IN ('anon','authenticated','service_role'))
   UNION ALL
@@ -52,6 +53,8 @@ WITH grants AS (
     -- Newer routines are validated against their exact grants by rpc_security.sql;
     -- the captured staging fingerprint predates these routines.
     AND p.oid NOT IN (
+      -- AI-125 helper grants are checked in ai125_training_plan_versions.sql.
+      to_regprocedure('public.valid_training_sessions(jsonb,date,date)'),
       -- Current recurring cap read is checked in rpc_security.sql.
       to_regprocedure('public.current_recurring_cap()'),
       -- AI-131 recorder is checked against its exact grants in ai131_radar_observations.sql.

@@ -117,5 +117,9 @@ REVOKE EXECUTE ON FUNCTION public.normalize_mobile_active_calories_alias() FROM 
   -- AI-130. The blanket service-role revoke above also clears column grants.
 GRANT INSERT (id,user_id,title,organisation,source_url,retrieved_at,opportunity_evidence)
   ON public.career_opportunities TO service_role;
+  -- AI-125 service append access is restored after local ACL normalization.
+  EXECUTE $sql$
+GRANT SELECT, INSERT ON TABLE public.health_training_plan_versions TO service_role
+  $sql$;
 END
 $baseline$;

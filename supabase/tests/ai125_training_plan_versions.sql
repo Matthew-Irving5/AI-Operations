@@ -3,9 +3,9 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, pg_catalog;
 select plan(17);
 select ok((select relrowsecurity from pg_class where oid='public.health_training_plan_versions'::regclass), 'RLS enabled');
-select ok(not has_table_privilege('anon','public.health_training_plan_versions','SELECT'), 'anonymous denied');
-select ok(not has_table_privilege('authenticated','public.health_training_plan_versions','INSERT,UPDATE,DELETE'), 'browser writes denied');
-select ok(not has_table_privilege('service_role','public.health_training_plan_versions','UPDATE,DELETE'), 'service cannot mutate history');
+select ok(not has_table_privilege('anon','public.health_training_plan_versions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'), 'anonymous denied');
+select ok(not has_table_privilege('authenticated','public.health_training_plan_versions','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'), 'browser writes denied');
+select ok(not has_table_privilege('service_role','public.health_training_plan_versions','UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'), 'service cannot mutate history');
 select ok(has_table_privilege('service_role','public.health_training_plan_versions','SELECT')
   and has_table_privilege('service_role','public.health_training_plan_versions','INSERT'), 'service can append versions');
 select ok(not has_function_privilege('anon','public.valid_training_sessions(jsonb,date,date)','EXECUTE')
