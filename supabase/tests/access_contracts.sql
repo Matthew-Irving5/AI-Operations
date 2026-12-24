@@ -86,6 +86,7 @@ insert into expected_authenticated_access(table_name, select_grant, policy_name)
   ('health_imports', true, 'own_health_imports'),
   ('health_samples', true, 'own_health_samples'),
   ('health_training_plan_versions', true, 'own_training_plan_versions'),
+  ('health_training_session_outcomes', true, 'own_training_session_outcomes'),
   ('health_rejected_records', true, 'own_health_rejections'),
   ('finance_close_periods', true, 'own_finance_close_periods'),
   ('finance_transactions', true, 'own_finance_transactions'),

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, pg_catalog;
-select plan(21);
+select plan(22);
 
 select ok((select relrowsecurity from pg_class where oid='public.health_training_session_outcomes'::regclass), 'RLS enabled');
 select ok(not has_table_privilege('anon','public.health_training_session_outcomes','SELECT,INSERT,UPDATE,DELETE'), 'anonymous denied');
@@ -15,7 +15,7 @@ create temp table fixture as select id user_id from public.app_users where is_al
 insert into public.health_training_plan_versions(id,user_id,plan_id,version,kind,starts_on,ends_on,source_kind,source_id,sessions)
 select '00000000-0000-4000-8000-000000012601',user_id,'00000000-0000-4000-8000-000000012602',1,
 'weekly','2026-12-21','2026-12-27','manual',user_id,
-'[{"id":"00000000-0000-4000-8000-000000012603","scheduledOn":"2026-12-21","workoutType":"run","targetDurationMinutes":45,"targetLoad":null}]'
+'[{"id":"00000000-0000-4000-8000-000000012603","scheduledOn":"2026-12-21","workoutType":"run","targetDurationMinutes":45,"targetLoad":null},{"id":"00000000-0000-4000-8000-000000012611","scheduledOn":"2026-12-22","workoutType":"run","targetDurationMinutes":30,"targetLoad":null}]'
 from fixture;
 
 insert into public.health_training_session_outcomes(id,user_id,plan_version_id,expected_session_id,revision,status,source_kind,source_id,recorded_at)
@@ -81,6 +81,9 @@ select throws_ok($$insert into public.health_training_session_outcomes
 select user_id,'00000000-0000-4000-8000-000000012601','00000000-0000-4000-8000-000000012603',5,
 '00000000-0000-4000-8000-000000012607','missed','2026-12-26','manual',user_id,true,'2026-12-26T10:00:00Z'
 from fixture$$,'23514',null,'missed cannot carry reschedule date');
+insert into public.health_samples(id,user_id,source,external_id,metric,observed_at,value,unit)
+select '00000000-0000-4000-8000-000000012610',user_id,'manual','ai125-synthetic-sample','duration',
+  '2026-12-22T09:00:00Z',30,'minutes' from fixture;
 grant select on fixture to service_role;
 set local role service_role;
 select lives_ok($$insert into public.health_training_session_outcomes
@@ -88,6 +91,12 @@ select lives_ok($$insert into public.health_training_session_outcomes
 select user_id,'00000000-0000-4000-8000-000000012601','00000000-0000-4000-8000-000000012603',5,
 '00000000-0000-4000-8000-000000012607','missed','manual',user_id,true,'2026-12-26T10:00:00Z' from fixture$$,
 'service role can append a validated correction');
+select lives_ok($$insert into public.health_training_session_outcomes
+(user_id,plan_version_id,expected_session_id,revision,status,actual_id,observed_at,duration_minutes,source_kind,source_id,recorded_at)
+select user_id,'00000000-0000-4000-8000-000000012601','00000000-0000-4000-8000-000000012611',1,
+'completed','00000000-0000-4000-8000-000000012612','2026-12-22T09:00:00Z',30,'health_sample',
+'00000000-0000-4000-8000-000000012610','2026-12-26T10:00:00Z' from fixture$$,
+'service can append an owned health sample without broad health table access');
 reset role;
 select * from finish();
 rollback;
