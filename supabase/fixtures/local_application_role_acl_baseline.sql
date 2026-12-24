@@ -3,7 +3,7 @@
 -- This seed-only normalization does not change deployable permissions.
 -- Check the migration before normalization so a missing production grant cannot
 -- be hidden by the local fixture.
-DO $posting$
+DO $baseline$
 BEGIN
   IF (SELECT count(*) FROM pg_attribute a CROSS JOIN LATERAL aclexplode(a.attacl) x
       WHERE a.attrelid='public.career_opportunities'::regclass
@@ -12,11 +12,7 @@ BEGIN
         AND a.attname IN ('id','user_id','title','organisation','source_url','retrieved_at','opportunity_evidence')) <> 7
   THEN RAISE EXCEPTION 'AI-130 posting insert grants missing before local ACL normalization';
   END IF;
-END
-$posting$;
 
-DO $baseline$
-BEGIN
   EXECUTE $sql$
 REVOKE INSERT, SELECT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public FROM service_role
   $sql$;
@@ -118,9 +114,8 @@ REVOKE EXECUTE ON FUNCTION public.mobile_typed_deduplication_key(text, timestamp
   EXECUTE $sql$
 REVOKE EXECUTE ON FUNCTION public.normalize_mobile_active_calories_alias() FROM anon, authenticated
   $sql$;
-END
-$baseline$;
-
--- AI-130. The blanket service-role revoke above also clears column grants.
+  -- AI-130. The blanket service-role revoke above also clears column grants.
 GRANT INSERT (id,user_id,title,organisation,source_url,retrieved_at,opportunity_evidence)
   ON public.career_opportunities TO service_role;
+END
+$baseline$;
