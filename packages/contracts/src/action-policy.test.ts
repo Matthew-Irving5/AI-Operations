@@ -189,3 +189,25 @@ it('never resurrects a terminal state or rewrites a recorded outcome', () => {
     );
   }
 });
+
+it('requires approval before an agent moves an external calendar commitment', () => {
+  const proposal = {
+    ...base,
+    actionType: 'google_calendar_event_update',
+    managerCode: 'personal',
+    capabilities: ['calendar_write'],
+    riskClass: 'medium',
+    authority: 'agent_proposal',
+    approvalState: 'pending',
+  };
+  expect(evaluateCanonicalActionPolicy(proposal)).toEqual({
+    contractVersion: 1, decision: 'approval_required', reason: 'agent_approval_required',
+  });
+  expect(evaluateCanonicalActionPolicy({
+    ...proposal, authority: 'standing_policy', approvalState: 'not_required',
+    preauthorisedActions: ['google_calendar_event_update'],
+  })).toEqual({ contractVersion: 1, decision: 'deny', reason: 'standing_policy_disallowed' });
+  expect(evaluateCanonicalActionPolicy({ ...proposal, approvalState: 'approved' })).toEqual({
+    contractVersion: 1, decision: 'allow', reason: 'authorised',
+  });
+});
