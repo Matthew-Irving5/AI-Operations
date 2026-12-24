@@ -326,7 +326,7 @@ function ensureSupabase(): void {
   }
 }
 
-function runCore(plan: ImpactPlan): CheckResult[] {
+export function buildCoreChecks(plan: ImpactPlan): CheckTask[] {
   const checks: CheckTask[] = [];
   const add = (name: string, command: string, args: string[], options?: { cwd?: string }) => {
     checks.push({
@@ -372,7 +372,7 @@ function runCore(plan: ImpactPlan): CheckResult[] {
       add('Infrastructure tests', 'corepack', ['pnpm', 'exec', 'tsx', '--test', ...infraTests]);
     }
     add('Web build', 'corepack', ['pnpm', '--filter', '@ai-operations/web', 'build']);
-    return runChecks(checks);
+    return checks;
   }
   const infraTests = infrastructureTests(plan.files);
   if (infraTests.length) {
@@ -404,7 +404,7 @@ function runCore(plan: ImpactPlan): CheckResult[] {
       cwd: 'apps/windows-worker',
     });
   }
-  return runChecks(checks);
+  return checks;
 }
 
 /**
@@ -498,10 +498,6 @@ export function buildPrChecks(plan: ImpactPlan): CheckTask[] {
   return checks;
 }
 
-function runPr(plan: ImpactPlan): CheckResult[] {
-  return runChecks(buildPrChecks(plan));
-}
-
 export function edgeTestArgs(files: string[], ci = Boolean(process.env.CI)): string[] {
   const directory = 'supabase/functions/_shared';
   const suites = readdirSync(directory)
@@ -527,7 +523,7 @@ export function edgeTestArgs(files: string[], ci = Boolean(process.env.CI)): str
   return ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE', ...tests];
 }
 
-function runBoundary(plan: ImpactPlan): CheckResult[] {
+export function buildBoundaryChecks(plan: ImpactPlan): CheckTask[] {
   const checks: CheckTask[] = [];
   const add = (
     name: string,
@@ -615,7 +611,7 @@ function runBoundary(plan: ImpactPlan): CheckResult[] {
     );
   }
   if (plan.security) add('Dependency audit', 'corepack', ['pnpm', 'audit', '--audit-level=high']);
-  return runChecks(checks);
+  return checks;
 }
 
 export function verificationLane(value: string | undefined): 'all' | 'core' | 'boundary' | 'pr' {
@@ -635,6 +631,115 @@ function argValue(name: string): string | undefined {
   return inline?.slice(name.length + 1);
 }
 
+export function selectedChecks(
+  plan: ImpactPlan,
+  lane: 'all' | 'core' | 'boundary' | 'pr',
+): CheckTask[] {
+  if (!plan.files.length) return [];
+  return [
+    ...(lane === 'all' || lane === 'core' ? buildCoreChecks(plan) : []),
+    ...(lane === 'pr' ? buildPrChecks(plan) : []),
+    ...(lane === 'all' || lane === 'boundary' ? buildBoundaryChecks(plan) : []),
+  ];
+}
+
+export function explainChecks(plan: ImpactPlan, checks: CheckTask[]) {
+  return checks.map(({ name, command, dependencies }) => {
+    let reason: string;
+    let matches: (file: string) => boolean;
+    if (
+      plan.fullCore &&
+      (name.startsWith('Workspace') || name === 'Web build' || name === 'Infrastructure tests')
+    ) {
+      reason = 'Central configuration or verification routing selects broad core checks.';
+      matches = (file) =>
+        !file.includes('/') ||
+        file.startsWith('.github/workflows/') ||
+        file === 'infrastructure/scripts/verify-changed.ts' ||
+        file.includes('run-e2e') ||
+        file.includes('worker-preview') ||
+        file.includes('worker_preview') ||
+        file.endsWith('playwright.config.ts');
+    } else if (name === 'Release provenance contract') {
+      reason = 'Deployment workflow changes select release provenance checks.';
+      matches = (file) => file.startsWith('.github/workflows/deploy-');
+    } else if (name === 'Dated role catalog contract') {
+      reason = 'Role catalog changes select the dated role contract.';
+      matches = (file) =>
+        file.includes('platform-role-lookup') || file.includes('platform-live-role-catalog');
+    } else if (name === 'OpenNext Worker MFA E2E') {
+      reason = 'Authentication or Worker preview files select the Worker boundary proof.';
+      matches = (file) =>
+        plan.workerPreview &&
+        (file.startsWith('apps/web/') ||
+          file.startsWith('tests/e2e-worker/') ||
+          file.includes('worker-preview') ||
+          file.includes('worker_preview'));
+    } else if (
+      name.startsWith('Web ') ||
+      name === 'Local Chromium E2E' ||
+      name === 'Chromium browser setup'
+    ) {
+      reason = 'Frontend changes select web checks or the browser boundary.';
+      matches = (file) =>
+        file.startsWith('apps/web/') ||
+        file.startsWith('packages/ui/') ||
+        file.startsWith('tests/e2e/');
+    } else if (
+      name.includes('Database') ||
+      name.includes('Supabase') ||
+      name.includes('database')
+    ) {
+      reason = 'Database, migration or shared database changes select database proof.';
+      matches = (file) =>
+        file.startsWith('supabase/migrations/') ||
+        file.startsWith('supabase/tests/') ||
+        file.startsWith('packages/db/');
+    } else if (name.startsWith('Edge ')) {
+      reason = 'Edge function or configuration changes select Edge checks.';
+      matches = (file) => file.startsWith('supabase/functions/') || file === 'supabase/config.toml';
+    } else if (name.startsWith('Windows worker')) {
+      reason = 'Windows worker changes select worker checks.';
+      matches = (file) => file.startsWith('apps/windows-worker/');
+    } else if (name.includes('audit') || name.includes('security') || name.includes('Security')) {
+      reason = 'Security-sensitive changes select security checks.';
+      matches = (file) =>
+        /auth|security|credential|rls|permission|secret|package\.json|pnpm-lock/i.test(file);
+    } else if (name.includes('formatting') || name.includes('Formatting')) {
+      reason = 'Changed files select formatting checks.';
+      matches = (file) => prettierFiles([file]).length > 0;
+    } else if (name.includes('Workspace') || plan.fullCore) {
+      reason = 'Central configuration or verification routing selects broad core checks.';
+      matches = (file) =>
+        plan.fullCore &&
+        (!file.includes('/') ||
+          file.startsWith('.github/workflows/') ||
+          file.startsWith('infrastructure/scripts/'));
+    } else if (name.includes('infrastructure') || name.includes('Infrastructure')) {
+      reason = 'Changed infrastructure scripts select their matching contract tests.';
+      matches = (file) => file.startsWith('infrastructure/scripts/');
+    } else {
+      reason = 'Changed package or explicit contract boundary selects this check.';
+      const packageDirectory = plan.packages.find((directory) => {
+        const packageLabel = name.split(' ')[0];
+        return packageName(directory) === packageLabel;
+      });
+      matches = (file) =>
+        packageDirectory
+          ? file.startsWith(`packages/${packageDirectory}/`)
+          : file.startsWith('packages/') &&
+            plan.packages.some((directory) => file.startsWith(`packages/${directory}/`));
+    }
+    return {
+      name,
+      command,
+      reason,
+      changedFiles: plan.files.filter(matches),
+      ...(dependencies?.length ? { dependencies } : {}),
+    };
+  });
+}
+
 function main(): void {
   const base =
     argValue('--base') ??
@@ -645,17 +750,16 @@ function main(): void {
     `Impact plan: ${plan.profiles.join(', ')}\nChanged files: ${plan.files.length}\n`,
   );
   if (process.argv.includes('--plan')) {
-    process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
+    process.stdout.write(
+      `${JSON.stringify({ ...plan, lane, checks: explainChecks(plan, selectedChecks(plan, lane)) }, null, 2)}\n`,
+    );
     return;
   }
   if (!plan.files.length) {
     process.stdout.write('No changed files; nothing to verify.\n');
     return;
   }
-  const results: CheckResult[] = [];
-  if (lane === 'all' || lane === 'core') results.push(...runCore(plan));
-  if (lane === 'pr') results.push(...runPr(plan));
-  if (lane === 'all' || lane === 'boundary') results.push(...runBoundary(plan));
+  const results = runChecks(selectedChecks(plan, lane));
   const failures = results.filter((result) => result.status === 'failed');
   if (failures.length) {
     process.stderr.write(
