@@ -18,10 +18,12 @@ class ScanRequest:
     protocol_version: str
     scope: ScanScope
     roots: tuple[Path, ...]
+    run_id: str | None = None
+    correlation_id: str | None = None
 
 
 def parse_scan_request(
-    value: object, *, device_id: str, capabilities: tuple[str, ...],
+    value: object, *, device_id: str, capabilities: tuple[str, ...], context: object = None,
 ) -> ScanRequest:
     """Bind a poll task to the paired device and its locally advertised capability."""
     if INVENTORY_CAPABILITY not in capabilities:
@@ -44,4 +46,20 @@ def parse_scan_request(
                or not Path(root).is_absolute() for root in roots)
     ):
         raise ValueError("scan_roots_invalid")
-    return ScanRequest(scan_id, device_id, WORKER_VERSION, scope, tuple(Path(root) for root in roots))
+    run_id = correlation_id = None
+    if context is not None:
+        if (
+            not isinstance(context, dict)
+            or set(context) != {"version", "deviceId", "scanId", "runId", "correlationId"}
+            or type(context["version"]) is not int or context["version"] != 1
+        ):
+            raise ValueError("scan_context_invalid")
+        try:
+            if UUID(context["deviceId"]) != UUID(device_id) or UUID(context["scanId"]) != UUID(scan_id):
+                raise ValueError("scan_context_mismatch")
+            run_id = str(UUID(context["runId"]))
+            correlation_id = str(UUID(context["correlationId"]))
+        except (ValueError, TypeError, AttributeError) as error:
+            raise ValueError("scan_context_invalid") from error
+    return ScanRequest(scan_id, device_id, WORKER_VERSION, scope, tuple(Path(root) for root in roots),
+                       run_id, correlation_id)

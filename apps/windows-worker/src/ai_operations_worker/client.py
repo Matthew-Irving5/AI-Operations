@@ -112,6 +112,7 @@ class ControlPlaneClient:
             request = parse_scan_request(
                 scan, device_id=self.config.device_id,
                 capabilities=worker_capabilities(self.config.manifest_public_key_b64),
+                context=task.get("scanContext"),
             )
             scan_roots = validate_scan_roots(
                 request.roots, self.config.allowed_roots,
