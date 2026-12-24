@@ -119,7 +119,7 @@ GRANT INSERT (id,user_id,title,organisation,source_url,retrieved_at,opportunity_
   ON public.career_opportunities TO service_role;
   -- AI-125 service append access is restored after local ACL normalization.
   EXECUTE $sql$
-GRANT SELECT, INSERT ON TABLE public.health_training_plan_versions TO service_role
+GRANT SELECT, INSERT ON TABLE public.health_training_plan_versions, public.health_training_session_outcomes TO service_role
   $sql$;
 END
 $baseline$;

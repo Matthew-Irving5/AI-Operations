@@ -44,7 +44,7 @@ create table public.health_training_session_outcomes (
 );
 
 create function public.enforce_training_session_outcome() returns trigger
-language plpgsql set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
 declare prior public.health_training_session_outcomes%rowtype;
 begin
   if tg_op = 'UPDATE' then raise exception 'training_outcome_immutable'; end if;
