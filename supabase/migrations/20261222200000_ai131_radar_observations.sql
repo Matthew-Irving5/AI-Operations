@@ -25,6 +25,8 @@ create table public.career_radar_observations (
   check (status <> 'verified' or evidence_reference_id is not null)
 );
 alter table public.career_radar_observations enable row level security;
+create policy deny_data_api_clients on public.career_radar_observations
+  as restrictive for all to anon, authenticated using (false) with check (false);
 revoke all on public.career_radar_observations from public, anon, authenticated, service_role;
 
 -- Match JavaScript's whitespace normalization used by the contract fingerprint.
