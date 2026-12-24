@@ -25,6 +25,7 @@ from .inventory import collect, validate_scan_roots
 from .manifest import verify_manifest
 from .protocol import WORKER_VERSION, worker_capabilities
 from .results import sign_scan_result
+from .scan_request import parse_scan_request
 from .state import StateStore
 
 
@@ -108,22 +109,18 @@ class ControlPlaneClient:
         task = self.poll()
         scan = task.get("scan")
         if isinstance(scan, dict):
-            roots = scan.get("approved_roots")
-            scan_id = scan.get("id")
-            if (
-                not isinstance(roots, list)
-                or not all(isinstance(root, str) for root in roots)
-                or not isinstance(scan_id, str)
-            ):
-                raise TypeError("scan_task_invalid")
+            request = parse_scan_request(
+                scan, device_id=self.config.device_id,
+                capabilities=worker_capabilities(self.config.manifest_public_key_b64),
+            )
             scan_roots = validate_scan_roots(
-                tuple(Path(root) for root in roots if isinstance(root, str)), self.config.allowed_roots,
+                request.roots, self.config.allowed_roots,
             )
             inventory = [
                 {"pathToken": item.path_token, "filename": item.filename, "sizeBytes": item.size_bytes, "sha256": item.sha256}
                 for item in collect(scan_roots)
             ]
-            envelope = sign_scan_result(create_or_load_private_key(self.config.key_path), self.config.device_id, scan_id, inventory)
+            envelope = sign_scan_result(create_or_load_private_key(self.config.key_path), request.device_id, request.scan_id, inventory)
             try:
                 return self.post("/worker-submit-result", envelope)
             except OSError:
