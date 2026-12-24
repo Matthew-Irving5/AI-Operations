@@ -39,6 +39,25 @@ export const technologyRadarObservationSchema = z
 
 export type TechnologyRadarObservation = z.infer<typeof technologyRadarObservationSchema>;
 
+export const technologyRadarRecordInputSchema = z
+  .strictObject({
+    userId: z.string().uuid(),
+    technologyKey: z.string().trim().min(1).max(160),
+    requestId: z.string().uuid(),
+    observation: technologyRadarObservationSchema,
+  })
+  .refine(({ userId, observation }) => !observation.evidence || observation.evidence.userId === userId, {
+    path: ['observation', 'evidence'],
+    message: 'Radar evidence must belong to the observation owner',
+  });
+export const technologyRadarRecordResultSchema = z.strictObject({
+  id: z.string().uuid(),
+  kind: z.enum(['new', 'changed', 'unchanged']),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  replay: z.boolean(),
+});
+export type TechnologyRadarRecordInput = z.infer<typeof technologyRadarRecordInputSchema>;
+
 const materialFields = ['claim', 'category', 'maturity', 'overlap', 'status'] as const;
 type MaterialField = (typeof materialFields)[number];
 
