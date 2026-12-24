@@ -64,3 +64,31 @@ it('rejects nonexistent calendar dates without rejecting leap days', () => {
     expect(() => parseFinanceCsv(csv(date), 'GBP')).toThrow('finance_csv_row_invalid');
   }
 });
+
+it('parses settlement evidence and excludes pending CSV rows from settled totals', () => {
+  const rows = parseFinanceCsv(
+    'id,date,description,amount,balance_after,status\na,2026-08-01,Salary,1000.50,1000.50,settled\nb,2026-08-02,Rent,-750,,settled\nc,2026-08-03,Card,-12.34,,pending\nd,2026-08-04,Refund,6.78,,pending',
+    'GBP',
+  );
+  expect(rows.map((row) => row.status)).toEqual(['settled', 'settled', 'pending', 'pending']);
+  expect(rows[0]?.balanceAfter).toBe('1000.50');
+  expect(settledStatementTotals(rows, 'GBP')).toEqual({
+    currency: 'GBP',
+    inflowMinor: 100050,
+    outflowMinor: -75000,
+    netMinor: 25050,
+  });
+});
+
+it('keeps legacy settled identities and distinguishes pending observations', () => {
+  const legacy = parseFinanceCsv('id,date,description,amount\na,2026-08-01,Card,-12.34', 'GBP')[0]!;
+  const withStatus = (status: string) =>
+    parseFinanceCsv(
+      `id,date,description,amount,status\na,2026-08-01,Card,-12.34,${status}`,
+      'GBP',
+    )[0]!;
+  expect(financeTransactionHash(withStatus('settled'))).toBe(financeTransactionHash(legacy));
+  expect(financeTransactionHash(withStatus('pending'))).not.toBe(financeTransactionHash(legacy));
+  expect(() => withStatus('unknown')).toThrow('finance_csv_row_invalid');
+  expect(() => withStatus('')).toThrow('finance_csv_row_invalid');
+});
