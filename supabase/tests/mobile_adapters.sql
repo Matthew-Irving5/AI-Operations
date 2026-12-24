@@ -1,5 +1,5 @@
 begin;
-select plan(66);
+select plan(69);
 
 insert into public.apple_bridge_devices(id, user_id, label, token_hash, token_prefix)
 values ('00000000-0000-4000-8000-000000000301',
@@ -80,6 +80,19 @@ select is((select count(*) from public.health_imports where source='apple_health
   'Mobile snapshot creates one processed Apple Health import');
 select is((select count(*) from public.health_samples where source='apple_health'), 1::bigint,
   'Only normalized mobile measurements become canonical Health samples');
+  select ok(exists(
+    select 1 from public.health_samples s
+    join public.mobile_health_sample_items h on h.id::text = s.external_id
+    join public.mobile_ingestion_records r on r.id = h.raw_record_id
+    join public.mobile_snapshots snap on snap.id = r.snapshot_internal_id
+    where s.source = 'apple_health'
+      and s.provenance->>'mobile_health_sample_id' = h.id::text
+      and s.provenance->>'mobile_snapshot_id' = snap.snapshot_id::text
+      and r.record_id = '31000000-0000-4000-8000-000000000003'
+      and r.canonical_hash = repeat('c', 64)
+      and snap.captured_at = '2026-08-20T12:00:00+01:00'::timestamptz
+      and s.user_id = r.user_id and r.user_id = snap.user_id
+  ), 'Canonical Health retains the immutable raw record and snapshot capture provenance');
 select is((select metrics->>'steps' from public.health_daily_summaries
   where summary_date='2026-08-20'), '1234.000000',
   'Promotion calculates the affected London-date summary deterministically');
@@ -197,6 +210,11 @@ select is((select count(*) from public.mobile_record_adaptations
     where snapshot_internal_id=(select id from public.mobile_snapshots
       where snapshot_id='30000000-0000-4000-8000-000000000021')) and status='duplicate'),
   5::bigint, 'Cross-snapshot duplicates retain provenance to canonical typed rows');
+  select is(public.promote_mobile_health_snapshot(repeat('3', 64),
+    '30000000-0000-4000-8000-000000000021')->>'promoted', '0',
+    'Promoting a duplicate Health capture does not create another observation');
+  select is((select count(*) from public.health_samples where source='apple_health'), 1::bigint,
+    'Cross-snapshot Health replay retains one canonical observation');
 select is((select count(*) from public.mobile_reminder_items)
   +(select count(*) from public.mobile_calendar_event_items)
   +(select count(*) from public.mobile_health_sample_items)
