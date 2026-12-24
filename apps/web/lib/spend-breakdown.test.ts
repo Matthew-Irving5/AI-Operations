@@ -11,21 +11,21 @@ const rows = [
     id: ids[0],
     actual_cost_text: '0.100001',
     estimated_cost_text: '0.200001',
-    ai_model_catalog: { model_id: 'model-a' },
+    model_id: '00000000-0000-4000-8000-000000000010',
     workflow_runs: { workflow_definitions: { managers: { code: 'finance' } } },
   },
   {
     id: ids[1],
     actual_cost_text: '0.200002',
     estimated_cost_text: '0.300002',
-    ai_model_catalog: { model_id: 'model-a' },
+    model_id: '00000000-0000-4000-8000-000000000010',
     workflow_runs: { workflow_definitions: { managers: { code: 'health' } } },
   },
   {
     id: ids[2],
     actual_cost_text: null,
     estimated_cost_text: '0.000001',
-    ai_model_catalog: null,
+    model_id: null,
     workflow_runs: null,
   },
 ];
@@ -34,7 +34,7 @@ describe('recent spend breakdown', () => {
   it('sums decimal costs exactly and retains missing attribution and reconciliation', () => {
     const result = buildSpendBreakdown(rows, ids);
     expect(result?.models).toContainEqual({
-      label: 'model-a',
+      label: 'Model reference 00000000-0000-4000-8000-000000000010',
       actual: '$0.300003',
       estimated: '$0.500003',
       unreconciled: 0,

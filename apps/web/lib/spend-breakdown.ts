@@ -17,7 +17,7 @@ const rowSchema = z.object({
   id: z.string().uuid(),
   actual_cost_text: decimalCost.nullable(),
   estimated_cost_text: decimalCost,
-  ai_model_catalog: z.object({ model_id: z.string().min(1) }).nullable(),
+  model_id: z.string().uuid().nullable(),
   workflow_runs: z
     .object({
       workflow_definitions: z.object({ managers: manager.nullable() }).nullable(),
@@ -92,7 +92,9 @@ export function buildSpendBreakdown(
   )
     return null;
   return {
-    models: groupCosts(parsed.data, (row) => row.ai_model_catalog?.model_id ?? 'Model unavailable'),
+    models: groupCosts(parsed.data, (row) =>
+      row.model_id ? 'Model reference ' + row.model_id : 'Model unavailable',
+    ),
     managers: groupCosts(
       parsed.data,
       (row) => row.workflow_runs?.workflow_definitions?.managers?.code ?? 'Run manager unavailable',

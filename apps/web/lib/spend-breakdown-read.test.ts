@@ -46,7 +46,7 @@ describe('spend breakdown read', () => {
           id,
           actual_cost_text: '0.000001',
           estimated_cost_text: '1.000000',
-          ai_model_catalog: { model_id: 'model' },
+          model_id: '00000000-0000-4000-8000-000000000010',
           workflow_runs: { workflow_definitions: { managers: { code: 'finance' } } },
         },
       ],
@@ -57,7 +57,7 @@ describe('spend breakdown read', () => {
     expect(mocks.detail).toHaveBeenCalledWith('id', [id]);
     expect(mocks.select).toHaveBeenCalledWith(
       'ai_calls',
-      expect.stringContaining('actual_cost::text'),
+      'id,model_id,actual_cost_text:actual_cost::text,estimated_cost_text:estimated_cost::text,workflow_runs(workflow_definitions(managers(code)))',
     );
   });
 

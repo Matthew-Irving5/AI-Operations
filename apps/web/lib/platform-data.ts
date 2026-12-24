@@ -391,7 +391,7 @@ export async function spendData(): Promise<
       const detail = await client
         .from('ai_calls')
         .select(
-          'id,actual_cost_text:actual_cost::text,estimated_cost_text:estimated_cost::text,ai_model_catalog(model_id),workflow_runs(workflow_definitions(managers(code)))',
+          'id,model_id,actual_cost_text:actual_cost::text,estimated_cost_text:estimated_cost::text,workflow_runs(workflow_definitions(managers(code)))',
         )
         .in('id', ids);
       const data = detail.error ? null : buildSpendBreakdown(detail.data, ids);
