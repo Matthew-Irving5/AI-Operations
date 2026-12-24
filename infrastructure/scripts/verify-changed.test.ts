@@ -14,6 +14,26 @@ import {
   explainChecks,
 } from './verify-changed';
 
+test('unclassified paths block every verification lane, including mixed changes', () => {
+  const plan = buildImpactPlan([
+    'apps/web/app/page.tsx',
+    'unknown-runtime.ts',
+    'packages/not-registered/src/index.ts',
+  ]);
+  assert.deepEqual(plan.unclassifiedFiles, [
+    'unknown-runtime.ts',
+    'packages/not-registered/src/index.ts',
+  ]);
+  for (const lane of ['all', 'core', 'boundary', 'pr'] as const) {
+    assert.throws(() => selectedChecks(plan, lane), /Unclassified verification impact/);
+  }
+  assert.deepEqual(
+    buildImpactPlan(['README.md', 'docs/testing/example.md', 'packages/contracts/src/index.ts'])
+      .unclassifiedFiles,
+    [],
+  );
+});
+
 test('isolated Picker token tests select only their Vitest files without browser or service setup', () => {
   const plan = buildImpactPlan([
     'apps/web/lib/google-picker-token.test.ts',
