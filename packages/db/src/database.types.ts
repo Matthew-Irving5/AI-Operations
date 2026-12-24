@@ -858,6 +858,7 @@ export type Database = {
           created_at: string;
           fit_confidence: number | null;
           id: string;
+          opportunity_evidence: Json | null;
           organisation: string | null;
           retrieved_at: string;
           source_url: string;
@@ -869,6 +870,7 @@ export type Database = {
           created_at?: string;
           fit_confidence?: number | null;
           id?: string;
+          opportunity_evidence?: Json | null;
           organisation?: string | null;
           retrieved_at: string;
           source_url: string;
@@ -880,6 +882,7 @@ export type Database = {
           created_at?: string;
           fit_confidence?: number | null;
           id?: string;
+          opportunity_evidence?: Json | null;
           organisation?: string | null;
           retrieved_at?: string;
           source_url?: string;
