@@ -57,6 +57,7 @@ export const notificationRequestSchema = z.object({
   dedupeKey: z.string().min(8).max(200),
   correlationId: z.string().uuid(),
 });
+export * from './career-opportunity.ts';
 export * from './procurement.ts';
 export * from './travel.ts';
 export * from './travel-travellers.ts';
