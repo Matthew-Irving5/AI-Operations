@@ -1,5 +1,5 @@
 begin;
-select plan(4);
+select plan(6);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -84,5 +84,14 @@ select ok(
   'dead-letter recovery preserves the maximum attempt count and clears its stale lease'
 );
 
+select is((select count(*) from public.claim_job_queue_for_run(
+  'worker-restarted', '00000000-0000-4000-8000-000000001805')), 0::bigint,
+  'targeted recovery cannot restart an exhausted run');
+select is((select count(*) from public.attention_items a
+  join public.workflow_runs r on r.id=a.source_run_id and r.user_id=a.user_id
+  where r.id='00000000-0000-4000-8000-000000001805'
+    and a.source_manager_code='systems' and a.correlation_id=r.correlation_id
+    and a.item_type='queue_recovery_exhausted'),1::bigint,
+  'exhausted recovery raises one correlated Systems attention item');
 select * from finish();
 rollback;
