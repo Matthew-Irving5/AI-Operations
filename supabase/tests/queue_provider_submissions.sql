@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(29);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -224,5 +224,10 @@ select is(
   'expired webhook response is dead-lettered by the timeout sweep'
 );
 
+select is((select count(distinct a.source_run_id) from public.attention_items a
+ join public.workflow_runs r on r.id=a.source_run_id and r.user_id=a.user_id
+ where r.id in ('00000000-0000-4000-8000-000000001853','00000000-0000-4000-8000-000000001854')
+ and a.correlation_id=r.correlation_id and a.item_type='queue_recovery_exhausted'
+ and a.finding not like '%resp_%'),2::bigint,'both timeouts produce redacted correlated attention');
 select * from finish();
 rollback;
