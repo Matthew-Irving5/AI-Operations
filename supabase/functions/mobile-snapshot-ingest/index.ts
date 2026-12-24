@@ -1,3 +1,4 @@
+import { readHealthSnapshotFile } from "../_shared/health-snapshot-file.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { z } from "https://esm.sh/zod@4.6.6";
 import {
@@ -197,7 +198,26 @@ Deno.serve(async (request) => {
     );
   }
 
-  const rawBody = await request.text();
+  let rawBody: string;
+  if (
+    /^multipart\/form-data(?:;|$)/i.test(
+      request.headers.get("content-type") ?? "",
+    )
+  ) {
+    const file = await readHealthSnapshotFile(request);
+    if (!file.ok) {
+      return errorResponse(
+        diagnosticId,
+        file.status,
+        file.code,
+        "health_file",
+        "Upload one Health-only v1 snapshot JSON file within the size limit.",
+      );
+    }
+    rawBody = file.raw;
+  } else {
+    rawBody = await request.text();
+  }
   if (encoder.encode(rawBody).byteLength > MOBILE_LIMITS.requestBytes) {
     return errorResponse(
       diagnosticId,
