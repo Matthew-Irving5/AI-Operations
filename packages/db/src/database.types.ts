@@ -2758,6 +2758,7 @@ export type Database = {
           id: string;
           posted_at: string | null;
           provenance: NonNullable<Json>;
+          settlement_status: string;
           statement_id: string | null;
           transaction_date: string;
           transaction_hash: string;
@@ -2777,6 +2778,7 @@ export type Database = {
           id?: string;
           posted_at?: string | null;
           provenance?: NonNullable<Json>;
+          settlement_status?: string;
           statement_id?: string | null;
           transaction_date: string;
           transaction_hash: string;
@@ -2796,6 +2798,7 @@ export type Database = {
           id?: string;
           posted_at?: string | null;
           provenance?: NonNullable<Json>;
+          settlement_status?: string;
           statement_id?: string | null;
           transaction_date?: string;
           transaction_hash?: string;
