@@ -6,6 +6,7 @@ import {
 import {
   APPROVED_GOOGLE_SCOPES,
   discoverProviderSources,
+  fetchSelectedDriveFiles,
   GoogleSyncError,
   hasExactGoogleRoleScopes,
   hasExactGoogleScopes,
@@ -286,4 +287,56 @@ Deno.test("Drive retry exhaustion fails closed", async () => {
   assertEquals(count, 4);
   assertEquals(error.status, 503);
   assertEquals(error.stage, "drive_files");
+});
+
+Deno.test("Drive refresh fetches exact IDs and preserves checksum without listing or changes", async () => {
+  const calls: string[] = [];
+  const checksum = "a".repeat(32);
+  const files = await fetchSelectedDriveFiles(
+    { selected_drive_file_ids: ["file_A", "file-B"] },
+    {},
+    (url) => {
+      const request = new URL(String(url));
+      calls.push(request.pathname);
+      assert(request.searchParams.get("fields")?.includes("md5Checksum"));
+      return Promise.resolve(
+        Response.json({
+          ...metadata,
+          id: request.pathname.split("/").pop(),
+          md5Checksum: checksum,
+        }),
+      );
+    },
+    true,
+  );
+  assertEquals(calls, ["/drive/v3/files/file_A", "/drive/v3/files/file-B"]);
+  assertEquals(files.map((f) => f.checksum), [checksum, checksum]);
+});
+Deno.test("Drive refresh rejects incomplete metadata without returning partial rows", async () => {
+  for (const failure of [403, 404, "wrong-file", "bad-checksum"]) {
+    let calls = 0;
+    await assertRejects(
+      () =>
+        fetchSelectedDriveFiles(
+          { selected_drive_file_ids: ["file_A", "file-B"] },
+          {},
+          () => {
+            calls++;
+            if (calls === 1) return Promise.resolve(Response.json(metadata));
+            return Promise.resolve(
+              typeof failure === "number"
+                ? new Response(null, { status: failure })
+                : Response.json({
+                  ...metadata,
+                  id: failure === "wrong-file" ? "other" : "file-B",
+                  md5Checksum: failure === "bad-checksum" ? "bad" : undefined,
+                }),
+            );
+          },
+          true,
+        ),
+      GoogleSyncError,
+    );
+    assertEquals(calls, 2);
+  }
 });
