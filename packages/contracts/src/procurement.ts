@@ -76,12 +76,38 @@ export const procurementReviewSchema = z.strictObject({
   rating: z.number().min(0).max(5).nullable(),
   reviewCount: z.int().nonnegative().nullable(),
   summary: prose,
+  sampleQuality: z.enum(['unknown', 'limited', 'representative']).optional(),
+  claims: z
+    .array(
+      z.strictObject({
+        topic: requirement.id,
+        stance: z.enum(['supports', 'disputes']),
+        detail: prose,
+      }),
+    )
+    .max(25)
+    .optional(),
 });
 export const procurementCandidateSchema = z.strictObject({
   id: requirement.id,
   title: prose,
   productUrl: https,
   merchant: prose,
+  sellerEvidence: z
+    .strictObject({
+      sourceUrl: https,
+      retrievedAt: timestamp,
+      quality: z.enum(['unknown', 'concerns', 'verified']),
+    })
+    .optional(),
+  aftercare: z
+    .strictObject({
+      sourceUrl: https,
+      retrievedAt: timestamp,
+      warrantyCostMinor: money,
+      returnCostMinor: money,
+    })
+    .optional(),
   offer: procurementOfferSchema,
   assessments: z
     .array(procurementAssessmentSchema)

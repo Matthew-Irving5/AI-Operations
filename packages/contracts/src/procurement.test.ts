@@ -218,3 +218,21 @@ it.each([
     }).success,
   ).toBe(true);
 });
+it('rejects unsupported claims, unsafe aftercare costs and invalid seller sources', () => {
+  const evidence = { sourceUrl: url, retrievedAt: time };
+  for (const patch of [
+    {
+      reviews: [
+        {
+          ...candidate.reviews[0],
+          claims: [{ topic: 'fit', stance: 'guaranteed', detail: 'Fits' }],
+        },
+      ],
+    },
+    { aftercare: { ...evidence, returnCostMinor: -1, warrantyCostMinor: null } },
+    { sellerEvidence: { ...evidence, sourceUrl: 'http://example.org', quality: 'verified' } },
+  ])
+    expect(
+      record.safeParse({ ...decision, candidates: [{ ...candidate, ...patch }] }).success,
+    ).toBe(false);
+});
