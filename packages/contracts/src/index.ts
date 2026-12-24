@@ -58,3 +58,9 @@ export const notificationRequestSchema = z.object({
   correlationId: z.string().uuid(),
 });
 export * from './procurement.ts';
+export * from './travel.ts';
+export * from './travel-travellers.ts';
+export * from './travel-trip.ts';
+export * from './travel-stay.ts';
+export * from './travel-itinerary.ts';
+export * from './travel-plan.ts';
