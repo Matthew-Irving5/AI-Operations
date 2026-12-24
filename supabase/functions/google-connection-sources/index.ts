@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { z } from "https://esm.sh/zod@4.6.6";
 import { consumeRateLimit } from "../_shared/rate-limit.ts";
-import { confirmedSelection } from "./selection-result.ts";
+import { handleGoogleSourceSelection } from "./selection-handler.ts";
 import {
   discoverGoogleSources,
   isGoogleSyncError,
@@ -11,24 +11,6 @@ const service = createClient(
   Deno.env.get("SUPABASE_URL") ?? "",
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
 );
-const sourceId = z.string().min(1).max(320).refine(
-  (value) =>
-    [...value].every((character) => {
-      const code = character.codePointAt(0) ?? 0;
-      return code >= 0x20 && code !== 0x7f;
-    }),
-  "source id contains control characters",
-);
-const selection = z.array(sourceId).max(100).refine(
-  (values) => new Set(values).size === values.length,
-  "duplicate source id",
-);
-const inputSchema = z.object({
-  connectionId: z.string().uuid(),
-  mfaGateId: z.string().uuid(),
-  selected_calendar_ids: selection,
-  selected_drive_file_ids: selection,
-}).strict();
 const json = (body: unknown, status = 200, requestId?: string) =>
   new Response(JSON.stringify(body), {
     status,
@@ -135,6 +117,21 @@ Deno.serve(async (request) => {
   if (request.method !== "GET" && request.method !== "POST") {
     return json({ code: "method_not_allowed" }, 405);
   }
+  if (request.method === "POST") {
+    return await handleGoogleSourceSelection(request, {
+      authenticate,
+      rateAllowed: (userId) =>
+        consumeRateLimit(userId, "google_connection_sources", 10),
+      ownedConnection,
+      update: (caller, input) =>
+        caller.database.rpc("update_google_source_selection", {
+          p_connection_id: input.connectionId,
+          p_selected_calendar_ids: input.selected_calendar_ids,
+          p_selected_drive_file_ids: input.selected_drive_file_ids,
+          p_gate_id: input.mfaGateId,
+        }),
+    });
+  }
   const caller = await authenticate(request);
   if (!caller) return json({ code: "aal2_required" }, 403);
   const { user } = caller;
@@ -142,12 +139,7 @@ Deno.serve(async (request) => {
     return json({ code: "rate_limited" }, 429);
   }
   const url = new URL(request.url);
-  const requestBody = request.method === "POST"
-    ? await request.json().catch(() => null)
-    : null;
-  const connectionId = request.method === "GET"
-    ? url.searchParams.get("connectionId")
-    : (requestBody as { connectionId?: string } | null)?.connectionId;
+  const connectionId = url.searchParams.get("connectionId");
   if (!connectionId || !z.string().uuid().safeParse(connectionId).success) {
     return json({ code: "invalid_request" }, 400);
   }
@@ -156,85 +148,47 @@ Deno.serve(async (request) => {
   if (connection.account_role !== "personal_data_source") {
     return json({ code: "connection_role_forbidden" }, 403);
   }
-  if (request.method === "GET") {
-    try {
-      const discovered = await discoverGoogleSources(service, connectionId);
-      const configuration = connection.configuration ?? {};
-      const selectedCalendarIds =
-        Array.isArray(configuration.selected_calendar_ids)
-          ? configuration.selected_calendar_ids.filter((
-            value,
-          ): value is string => typeof value === "string")
-          : [];
-      const selectedDriveFileIds =
-        Array.isArray(configuration.selected_drive_file_ids)
-          ? configuration.selected_drive_file_ids.filter((
-            value,
-          ): value is string => typeof value === "string")
-          : [];
-      return json(
-        {
-          connectionId,
-          requestId,
-          calendars: discovered.calendars,
-          driveFiles: discovered.driveFiles,
-          selected_calendar_ids: selectedCalendarIds,
-          selected_drive_file_ids: selectedDriveFileIds,
-        },
-        200,
+  try {
+    const discovered = await discoverGoogleSources(service, connectionId);
+    const configuration = connection.configuration ?? {};
+    const selectedCalendarIds =
+      Array.isArray(configuration.selected_calendar_ids)
+        ? configuration.selected_calendar_ids.filter((
+          value,
+        ): value is string => typeof value === "string")
+        : [];
+    const selectedDriveFileIds =
+      Array.isArray(configuration.selected_drive_file_ids)
+        ? configuration.selected_drive_file_ids.filter((
+          value,
+        ): value is string => typeof value === "string")
+        : [];
+    return json(
+      {
+        connectionId,
         requestId,
-      );
-    } catch (error) {
-      const failure = diagnostic(error);
-      await recordDiscoveryFailure(user.id, connectionId, requestId, failure);
-      return json(
-        {
-          code: failure.code,
-          stage: failure.stage,
-          reason: failure.reason,
-          retryable: failure.retryable,
-          requestId,
-          details: failure.details,
-        },
-        failure.status,
+        calendars: discovered.calendars,
+        driveFiles: discovered.driveFiles,
+        selected_calendar_ids: selectedCalendarIds,
+        selected_drive_file_ids: selectedDriveFileIds,
+      },
+      200,
+      requestId,
+    );
+  } catch (error) {
+    const failure = diagnostic(error);
+    await recordDiscoveryFailure(user.id, connectionId, requestId, failure);
+    return json(
+      {
+        code: failure.code,
+        stage: failure.stage,
+        reason: failure.reason,
+        retryable: failure.retryable,
         requestId,
-      );
-    }
+        details: failure.details,
+      },
+      failure.status,
+      requestId,
+    );
   }
-  const parsed = inputSchema.safeParse(requestBody);
-  if (!parsed.success) return json({ code: "invalid_request" }, 400);
-  if (parsed.data.connectionId !== connectionId) {
-    return json({ code: "invalid_request" }, 400);
-  }
-  const updated = await caller.database.rpc("update_google_source_selection", {
-    p_connection_id: connectionId,
-    p_selected_calendar_ids: parsed.data.selected_calendar_ids,
-    p_selected_drive_file_ids: parsed.data.selected_drive_file_ids,
-    p_gate_id: parsed.data.mfaGateId,
-  });
-  if (updated.error) {
-    return json({ code: "connection_scope_change_failed" }, 500);
-  }
-  const outcome = Array.isArray(updated.data) ? updated.data[0] : updated.data;
-  const gateCode = outcome?.code as string | undefined;
-  if (gateCode === "connection_unavailable") {
-    return json({ code: gateCode }, 404);
-  }
-  if (gateCode === "invalid_source_selection") {
-    return json({ code: gateCode }, 400);
-  }
-  if (gateCode === "invalid_mfa_gate") return json({ code: gateCode }, 400);
-  if (
-    gateCode === "fresh_mfa_required" || gateCode === "mfa_gate_wrong_user" ||
-    gateCode === "mfa_gate_invalid_action" || gateCode === "mfa_gate_expired" ||
-    gateCode === "mfa_gate_replayed"
-  ) return json({ code: gateCode }, 403);
-  const configuration = confirmedSelection(outcome, connectionId, parsed.data);
-  if (!configuration) {
-    return json({ code: "connection_scope_change_failed" }, 500);
-  }
-  return json({
-    connectionId,
-    configuration,
-  });
 });
