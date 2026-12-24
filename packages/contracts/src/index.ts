@@ -68,3 +68,4 @@ export * from './travel-trip.ts';
 export * from './travel-stay.ts';
 export * from './travel-itinerary.ts';
 export * from './travel-plan.ts';
+export * from './health-plan.ts';
