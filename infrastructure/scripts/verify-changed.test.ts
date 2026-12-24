@@ -235,6 +235,20 @@ test('CI and uncertain Edge changes retain the full suite', () => {
   }
 });
 
+test('local Health parser changes select its contract without unrelated Edge suites', () => {
+  const source = 'supabase/functions/_shared/health-ingest-contract.ts';
+  const suite = 'supabase/functions/_shared/health-ingest-contract_test.ts';
+  const unrelated = 'supabase/functions/_shared/google-sync_test.ts';
+  const flags = ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE'];
+  assert.deepEqual(edgeTestArgs([source, suite], false), [...flags, suite]);
+  assert.ok(!edgeTestArgs([source, suite], false).includes(unrelated));
+  const full = edgeTestArgs([source, suite], true);
+  assert.ok(full.includes(unrelated));
+  for (const files of [[source], [source, suite, unrelated], [source, suite, 'unknown.ts']]) {
+    assert.deepEqual(edgeTestArgs(files, false), full);
+  }
+});
+
 test('full local and scheduled Edge runs select the provider submission suite once', () => {
   const suite = 'supabase/functions/ai-execute/provider-submission.test.ts';
   const local = edgeTestArgs(['supabase/functions/ai-execute/index.ts'], false);
