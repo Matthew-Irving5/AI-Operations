@@ -3396,6 +3396,88 @@ export type Database = {
           },
         ];
       };
+      health_training_session_outcomes: {
+        Row: {
+          actual_id: string | null;
+          duration_minutes: number | null;
+          expected_session_id: string;
+          id: string;
+          load_unit: string | null;
+          load_value: number | null;
+          manual_override: boolean;
+          observed_at: string | null;
+          plan_version_id: string;
+          recorded_at: string;
+          rescheduled_to: string | null;
+          revision: number;
+          source_id: string;
+          source_kind: string;
+          status: string;
+          supersedes_outcome_id: string | null;
+          user_id: string;
+        };
+        Insert: {
+          actual_id?: string | null;
+          duration_minutes?: number | null;
+          expected_session_id: string;
+          id?: string;
+          load_unit?: string | null;
+          load_value?: number | null;
+          manual_override?: boolean;
+          observed_at?: string | null;
+          plan_version_id: string;
+          recorded_at?: string;
+          rescheduled_to?: string | null;
+          revision: number;
+          source_id: string;
+          source_kind: string;
+          status: string;
+          supersedes_outcome_id?: string | null;
+          user_id: string;
+        };
+        Update: {
+          actual_id?: string | null;
+          duration_minutes?: number | null;
+          expected_session_id?: string;
+          id?: string;
+          load_unit?: string | null;
+          load_value?: number | null;
+          manual_override?: boolean;
+          observed_at?: string | null;
+          plan_version_id?: string;
+          recorded_at?: string;
+          rescheduled_to?: string | null;
+          revision?: number;
+          source_id?: string;
+          source_kind?: string;
+          status?: string;
+          supersedes_outcome_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'health_training_session_outco_supersedes_outcome_id_user_i_fkey';
+            columns: ['supersedes_outcome_id', 'user_id', 'plan_version_id', 'expected_session_id'];
+            isOneToOne: false;
+            referencedRelation: 'health_training_session_outcomes';
+            referencedColumns: ['id', 'user_id', 'plan_version_id', 'expected_session_id'];
+          },
+          {
+            foreignKeyName: 'health_training_session_outcomes_plan_version_id_user_id_fkey';
+            columns: ['plan_version_id', 'user_id'];
+            isOneToOne: false;
+            referencedRelation: 'health_training_plan_versions';
+            referencedColumns: ['id', 'user_id'];
+          },
+          {
+            foreignKeyName: 'health_training_session_outcomes_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'app_users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       ingestion_batches: {
         Row: {
           checksum: string;
