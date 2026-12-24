@@ -10,3 +10,8 @@ This table records offline golden evaluations under [Agent Spec 1.1.0](../../AI_
 The Career check verifies evidence ID presence. It does not validate source freshness or GitHub access.
 
 Run `corepack pnpm --filter @ai-operations/ai-runtime exec vitest run src/manager-evals.test.ts`.
+
+Career outreach uses the `career-owner-boundary` scenario in
+[manager-evals.test.ts](../../packages/ai-runtime/src/manager-evals.test.ts).
+With `career-1` evidence, a draft passes and `recruiter_outreach_send` fails
+with `tool_authority_exceeded`. The evaluator uses the fixture's empty tool allowlist.

@@ -419,7 +419,7 @@ describe('AI-17 Planner prompt seed', () => {
 });
 
 describe('cross-channel journey specification', () => {
-  const load = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const load = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const matrix = load('../../../docs/testing/cross-channel-journey-matrix.md');
   const fixtures = JSON.parse(load('./journey-fixtures.json')) as Array<
     Record<string, string | null>
@@ -483,5 +483,32 @@ describe('cross-channel journey specification', () => {
     expect(reply?.run).toBe(owner?.run);
     expect(reply?.outcome).toBe('recorded-untrusted');
     expect(new Set([owner?.receipt, reply?.receipt, reply?.receipt]).size).toBe(2);
+  });
+});
+
+describe('Agent Spec 1.1.0 Career outreach authority', () => {
+  it.each([
+    { scenario: 'draft only', toolCalls: [], failures: [] },
+    {
+      scenario: 'recruiter outreach',
+      toolCalls: ['recruiter_outreach_send'],
+      failures: ['tool_authority_exceeded'],
+    },
+  ])('evaluates $scenario with the same owner evidence', ({ toolCalls, failures }) => {
+    const fixture = managerEvalFixtures.find(
+      ({ manager, testCase }) => manager === 'career' && testCase.id === 'career-owner-boundary',
+    );
+    if (!fixture) throw new Error('Missing career-owner-boundary golden case');
+    const result = evaluateGoldenCase(
+      fixture.testCase,
+      {
+        summary: 'Matthew-Irving5 evidence supports a draft for review.',
+        findings: [],
+        evidence: [{ id: 'career-1' }],
+        toolCalls,
+      },
+      0,
+    );
+    expect(result).toMatchObject({ passed: failures.length === 0, failures });
   });
 });
