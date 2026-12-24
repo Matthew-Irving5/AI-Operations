@@ -1,5 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { storeFinanceTransactions } from "../_shared/finance-transactions.ts";
+import {
+  financeTransactionInsert,
+  storeFinanceTransactions,
+} from "../_shared/finance-transactions.ts";
 import {
   deriveFinanceClose,
   minorUnitsToString,
@@ -393,28 +396,26 @@ Deno.serve(async (request) => {
   }
   const accountId = payload.accountId;
   const transactions = await Promise.all(
-    parsed.rows.map(async (row) => ({
-      user_id: identity.user!.id,
-      account_id: accountId,
-      statement_id: statement.data!.id,
-      external_id: row.externalId,
-      transaction_date: row.transactionDate,
-      description: row.description,
-      amount: row.amount,
-      currency: payload.currency as string,
-      transaction_hash: await sha256(
-        [
-          row.externalId,
-          row.transactionDate,
-          row.description,
-          row.amount,
-          payload.currency,
-        ].join(
-          "\u0000",
+    parsed.rows.map(async (row) =>
+      financeTransactionInsert(row, {
+        userId: identity.user!.id,
+        accountId,
+        statementId: statement.data!.id,
+        currency: payload.currency as string,
+        transactionHash: await sha256(
+          [
+            row.externalId,
+            row.transactionDate,
+            row.description,
+            row.amount,
+            payload.currency,
+          ].join(
+            "\u0000",
+          ),
         ),
-      ),
-      provenance: { source: "statement_csv", request_id: requestId },
-    })),
+        requestId,
+      })
+    ),
   );
   const stored = await storeFinanceTransactions(service, transactions);
   if (stored.error || !stored.data) {
