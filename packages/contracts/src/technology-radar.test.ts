@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { technologyRadarObservationSchema as schema } from './technology-radar.ts';
+import {
+  compareTechnologyRadarObservations,
+  technologyRadarFingerprint,
+  technologyRadarObservationSchema as schema,
+} from './technology-radar.ts';
 
 const timestamp = '2026-12-01T12:00:00Z';
 const userId = '11b56536-e2d1-42f0-bd8c-62bf4a90ae5e';
@@ -63,5 +67,53 @@ describe('technology radar observation', () => {
     const input = { ...observation, evidence };
     expect(schema.safeParse(input).success).toBe(false);
     expect(schema.parse({ ...input, status: 'uncertain' }).status).toBe('uncertain');
+  });
+});
+
+describe('technology radar material comparison', () => {
+  const parsed = schema.parse(observation);
+
+  it('identifies a new observation with a stable SHA-256 fingerprint', async () => {
+    const result = await compareTechnologyRadarObservations(null, parsed);
+    expect(result.kind).toBe('new');
+    expect(result.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(await technologyRadarFingerprint(parsed)).toBe(result.fingerprint);
+  });
+
+  it('suppresses repeated retrievals and changes to explanatory metadata', async () => {
+    const retrievedAt = '2026-12-02T12:00:00Z';
+    const repeated = schema.parse({
+      ...parsed,
+      claim: 'The release adds  offline evaluation',
+      retrievedAt,
+      evidence: { ...validEvidence, id: 'ca49be84-66fc-497b-9d1c-dcad2b2acb82', retrievedAt },
+      rationale: 'The same release was retrieved again.',
+    });
+    const result = await compareTechnologyRadarObservations(parsed, repeated);
+    expect(result.kind).toBe('unchanged');
+    expect(result.changedFields).toEqual([]);
+    expect(result.fingerprint).toBe(await technologyRadarFingerprint(parsed));
+  });
+
+  it('reports maturity changes and conflicting claims from another source', async () => {
+    const changed = schema.parse({
+      ...parsed,
+      maturity: 'stable',
+      claim: 'The release removes offline evaluation',
+      evidence: { ...validEvidence, sourceUrl: 'https://example.test/other-source' },
+    });
+    const result = await compareTechnologyRadarObservations(parsed, changed);
+    expect(result.kind).toBe('changed');
+    expect(result.changedFields).toEqual(['claim', 'maturity']);
+    expect(result.fingerprint).not.toBe(await technologyRadarFingerprint(parsed));
+  });
+
+  it('rejects unsupported verification and surfaces uncertainty changes', async () => {
+    await expect(compareTechnologyRadarObservations(parsed, {
+      ...parsed, evidence: null,
+    })).rejects.toThrow();
+    const uncertain = schema.parse({ ...parsed, evidence: null, status: 'uncertain' });
+    const result = await compareTechnologyRadarObservations(parsed, uncertain);
+    expect(result.changedFields).toEqual(['status']);
   });
 });
