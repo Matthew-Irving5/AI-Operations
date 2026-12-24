@@ -99,6 +99,7 @@ export function runChecks(
 
 type ImpactPlan = {
   files: string[];
+  webTestFiles: string[];
   profiles: string[];
   packages: string[];
   fullCore: boolean;
@@ -164,6 +165,16 @@ function changedFiles(base: string): string[] {
 }
 export function buildImpactPlan(files: string[]): ImpactPlan {
   const normalized = files.map((file) => file.replaceAll('\\', '/'));
+  // These isolated token tests exercise pure helpers without a browser or service.
+  // Any other path keeps the existing conservative boundary selection.
+  const isolatedWebTests = new Set([
+    'apps/web/lib/google-picker-token.test.ts',
+    'apps/web/lib/google-picker-token-memory.test.ts',
+  ]);
+  const webTestFiles =
+    normalized.length && normalized.every((file) => isolatedWebTests.has(file) && existsSync(file))
+      ? [...new Set(normalized)].sort()
+      : [];
   const rootRisk = new Set([
     'package.json',
     'pnpm-lock.yaml',
@@ -215,7 +226,10 @@ export function buildImpactPlan(files: string[]): ImpactPlan {
       ].includes(file) || file.startsWith('tests/e2e-worker/'),
   );
   const browser =
-    web || routerRisk || workerPreview || normalized.some((file) => file.startsWith('tests/e2e/'));
+    (web && !webTestFiles.length) ||
+    routerRisk ||
+    workerPreview ||
+    normalized.some((file) => file.startsWith('tests/e2e/'));
   const security =
     normalized.some(
       (file) =>
@@ -241,6 +255,7 @@ export function buildImpactPlan(files: string[]): ImpactPlan {
   if (!profiles.length) profiles.push('static');
   return {
     files: normalized,
+    webTestFiles,
     profiles,
     packages: [...packageDirs].sort(),
     fullCore,
@@ -280,6 +295,20 @@ function packageName(directory: string): string | null {
   if (!existsSync(file)) return null;
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as { name?: string };
   return parsed.name ?? null;
+}
+
+export function webTestArgs(plan: ImpactPlan): string[] {
+  return plan.webTestFiles.length
+    ? [
+        'pnpm',
+        '--filter',
+        '@ai-operations/web',
+        'exec',
+        'vitest',
+        'run',
+        ...plan.webTestFiles.map((file) => file.slice('apps/web/'.length)),
+      ]
+    : ['pnpm', '--filter', '@ai-operations/web', 'test'];
 }
 
 function ensureSupabase(): void {
@@ -357,7 +386,9 @@ function runCore(plan: ImpactPlan): CheckResult[] {
   }
   if (plan.profiles.includes('frontend')) {
     for (const script of ['lint', 'typecheck', 'test', 'build']) {
-      add(`Web ${script}`, 'corepack', ['pnpm', '--filter', '@ai-operations/web', script]);
+      const args =
+        script === 'test' ? webTestArgs(plan) : ['pnpm', '--filter', '@ai-operations/web', script];
+      add(`Web ${script}`, 'corepack', args);
     }
   }
   for (const directory of plan.packages) {

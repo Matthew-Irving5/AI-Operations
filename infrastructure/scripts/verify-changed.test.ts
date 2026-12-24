@@ -8,7 +8,45 @@ import {
   prettierFiles,
   runChecks,
   shellSafeArguments,
+  webTestArgs,
 } from './verify-changed';
+
+test('isolated Picker token tests select only their Vitest files without browser or service setup', () => {
+  const plan = buildImpactPlan([
+    'apps/web/lib/google-picker-token.test.ts',
+    'apps/web/lib/google-picker-token-memory.test.ts',
+    'apps/web/lib/google-picker-token.test.ts',
+  ]);
+  assert.deepEqual(webTestArgs(plan), [
+    'pnpm',
+    '--filter',
+    '@ai-operations/web',
+    'exec',
+    'vitest',
+    'run',
+    'lib/google-picker-token-memory.test.ts',
+    'lib/google-picker-token.test.ts',
+  ]);
+  assert.equal(plan.browser, false);
+  assert.equal(plan.workerPreview, false);
+  assert.equal(plan.db, false);
+  assert.equal(plan.edge, false);
+  assert.equal(plan.security, false);
+});
+
+test('mixed, unknown and security-sensitive web changes retain conservative routing', () => {
+  for (const extra of [
+    'apps/web/lib/google-picker-token.ts',
+    'apps/web/lib/unknown.test.ts',
+    'apps/web/lib/auth.ts',
+  ]) {
+    const plan = buildImpactPlan(['apps/web/lib/google-picker-token.test.ts', extra]);
+    assert.equal(plan.browser, true);
+    assert.deepEqual(plan.webTestFiles, []);
+    assert.deepEqual(webTestArgs(plan), ['pnpm', '--filter', '@ai-operations/web', 'test']);
+    if (extra.endsWith('/auth.ts')) assert.equal(plan.security, true);
+  }
+});
 
 test('browser prerequisite setup has its own bounded install and launch budget', () => {
   const source = readFileSync(new URL('./verify-changed.ts', import.meta.url), 'utf8');
