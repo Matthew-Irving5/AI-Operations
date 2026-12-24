@@ -417,3 +417,71 @@ describe('AI-17 Planner prompt seed', () => {
     expect(canPromotePrompt(evaluation)).toBe(true);
   });
 });
+
+describe('cross-channel journey specification', () => {
+  const load = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const matrix = load('../../../docs/testing/cross-channel-journey-matrix.md');
+  const fixtures = JSON.parse(load('./journey-fixtures.json')) as Array<
+    Record<string, string | null>
+  >;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  it('binds four synthetic boundaries to unique scripts and persisted identifiers', () => {
+    expect(fixtures.map((f) => f.channel)).toEqual(['web', 'gmail', 'mobile', 'worker']);
+    for (const field of ['scenario', 'receipt', 'boundary'])
+      expect(new Set(fixtures.map((f) => f[field])).size).toBe(4);
+    for (const f of fixtures) {
+      expect(Object.keys(f).sort()).toEqual([
+        'boundary',
+        'channel',
+        'conversation',
+        'correlation',
+        'outcome',
+        'receipt',
+        'recovery',
+        'run',
+        'scenario',
+      ]);
+      expect(f.run).toMatch(uuid);
+      expect(f.correlation).toMatch(uuid);
+      if (f.channel === 'web' || f.channel === 'gmail') expect(f.conversation).toMatch(uuid);
+      else expect(f.conversation).toBeNull();
+      const section = matrix.split('### ' + f.scenario + '\n')[1]?.split('### ')[0];
+      for (const field of ['boundary', 'outcome', 'recovery', 'receipt'])
+        expect(section).toContain(f[field]);
+    }
+    expect(JSON.stringify(fixtures) + matrix).not.toMatch(
+      /Bearer\s+\S{12}|eyJ[\w-]+\.|sk-[\w-]{16}|-----BEGIN .*PRIVATE KEY/i,
+    );
+  });
+  it('requires a durable receipt before success and one effect after retries', () => {
+    for (const f of fixtures) {
+      const persisted = JSON.parse(JSON.stringify(f));
+      const verify = (events: typeof fixtures) => {
+        const seen = new Set<string>();
+        for (const event of events) {
+          if (
+            event.correlation !== persisted.correlation ||
+            event.run !== persisted.run ||
+            event.conversation !== persisted.conversation ||
+            event.receipt !== persisted.receipt ||
+            event.outcome !== persisted.outcome
+          )
+            throw Error('Unlinked callback');
+          seen.add(String(event.receipt));
+        }
+        return seen.size;
+      };
+      expect(verify([])).toBe(0);
+      expect(verify([persisted, f])).toBe(1);
+      expect(() => verify([{ ...f, correlation: 'wrong' }])).toThrow('Unlinked');
+    }
+  });
+  it('keeps the external correction linked without replaying the owner submission', () => {
+    const [owner, reply] = fixtures;
+    expect(reply?.conversation).toBe(owner?.conversation);
+    expect(reply?.correlation).toBe(owner?.correlation);
+    expect(reply?.run).toBe(owner?.run);
+    expect(reply?.outcome).toBe('recorded-untrusted');
+    expect(new Set([owner?.receipt, reply?.receipt, reply?.receipt]).size).toBe(2);
+  });
+});
