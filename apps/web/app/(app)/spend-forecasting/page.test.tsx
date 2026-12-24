@@ -16,6 +16,7 @@ describe('Spend forecast availability', () => {
 
   it('shows an empty state without inventing zero values', async () => {
     vi.mocked(spendData).mockResolvedValue({
+      breakdown: { data: null, error: null },
       forecast: { data: null, error: null },
       recurringCap: { data: null, error: null },
       calls: { data: [], error: null },
@@ -27,6 +28,7 @@ describe('Spend forecast availability', () => {
 
   it('shows the error without invented metrics', async () => {
     vi.mocked(spendData).mockResolvedValue({
+      breakdown: { data: null, error: null },
       forecast: { data: null, error: 'Spend forecast could not be loaded.' },
       recurringCap: { data: null, error: null },
       calls: { data: [], error: null },
@@ -39,6 +41,7 @@ describe('Spend forecast availability', () => {
 
   it('renders a genuine zero forecast', async () => {
     vi.mocked(spendData).mockResolvedValue({
+      breakdown: { data: null, error: null },
       forecast: {
         data: {
           month: '2026-12-01',
@@ -73,6 +76,7 @@ describe('Spend forecast availability', () => {
     };
     const cap = { budget_month: '2026-12-01', hard_cap: '1234567890.10', currency: 'GBP' };
     vi.mocked(spendData).mockResolvedValue({
+      breakdown: { data: null, error: null },
       forecast,
       recurringCap: { data: cap, error: null },
       calls: { data: [], error: null },
@@ -82,6 +86,7 @@ describe('Spend forecast availability', () => {
     expect(html).toContain('1234567890.10');
     expect(html).toContain('Recurring hard cap');
     vi.mocked(spendData).mockResolvedValue({
+      breakdown: { data: null, error: null },
       forecast,
       recurringCap: { data: { ...cap, budget_month: '2026-11-01' }, error: null },
       calls: { data: [], error: null },
@@ -90,6 +95,7 @@ describe('Spend forecast availability', () => {
     expect(html).toContain('No recurring hard cap is available for this forecast month.');
     expect(html).not.toContain('1234567890.10');
     vi.mocked(spendData).mockResolvedValue({
+      breakdown: { data: null, error: null },
       forecast,
       recurringCap: { data: null, error: 'Recurring hard cap could not be loaded.' },
       calls: { data: [], error: null },

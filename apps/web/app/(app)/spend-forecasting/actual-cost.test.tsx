@@ -12,6 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('shows unreconciled actual costs distinctly from a genuine zero', async () => {
   vi.stubGlobal('React', React);
   vi.mocked(spendData).mockResolvedValue({
+    breakdown: { data: null, error: null },
     forecast: { data: null, error: null },
     recurringCap: { data: null, error: null },
     calls: {
