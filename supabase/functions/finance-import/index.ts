@@ -1,3 +1,7 @@
+import {
+  classifyStatementReplay,
+  correctionEvidence,
+} from "../_shared/finance-replay.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import {
   financeTransactionInsert,
@@ -242,7 +246,9 @@ Deno.serve(async (request) => {
   const digest = await sha256(payload.csv);
   const duplicate = await service
     .from("finance_statements")
-    .select("id,status")
+    .select(
+      "id,status,account_id,currency,opening_balance::text,closing_balance::text",
+    )
     .eq("user_id", identity.user.id)
     .eq("sha256", digest)
     .maybeSingle();
@@ -258,7 +264,45 @@ Deno.serve(async (request) => {
       "Retry once; the statement was not archived.",
     );
   }
+  const recordConflict = async (
+    statementId: string,
+    reason: Parameters<typeof correctionEvidence>[2],
+  ) => {
+    const audit = await service.from("audit_events").insert(
+      correctionEvidence(identity.user!.id, statementId, reason),
+    );
+    if (audit.error) {
+      return failure(
+        requestId,
+        "finance_conflict_audit_failed",
+        500,
+        "persistence.correction_evidence",
+        "The conflict could not be recorded.",
+        "Keep the original statement and provide the request ID for reconciliation.",
+      );
+    }
+    return null;
+  };
   if (duplicate.data) {
+    const replay = classifyStatementReplay(duplicate.data, {
+      accountId: payload.accountId,
+      currency: payload.currency,
+      openingBalance: payload.openingBalance,
+      closingBalance: payload.closingBalance,
+    });
+    if (replay !== "finance_statement_replay") {
+      return await recordConflict(duplicate.data.id, replay) ??
+        failure(
+          requestId,
+          replay,
+          409,
+          "persistence.statement_duplicate_check",
+          replay === "finance_statement_incomplete"
+            ? "The archived statement has not completed import."
+            : "The same statement was supplied with different account or balance details.",
+          "Keep the original statement and reconcile the existing import before retrying.",
+        );
+    }
     return json(
       {
         code: "finance_statement_replay",
@@ -419,6 +463,11 @@ Deno.serve(async (request) => {
   );
   const stored = await storeFinanceTransactions(service, transactions);
   if (stored.failure) {
+    const auditFailure = await recordConflict(
+      statement.data.id,
+      stored.failure.code,
+    );
+    if (auditFailure) return auditFailure;
     return failure(
       requestId,
       stored.failure.code,
