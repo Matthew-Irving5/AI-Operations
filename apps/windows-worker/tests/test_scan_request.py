@@ -56,3 +56,23 @@ def test_worker_rejects_unknown_scan_scope_before_collection(tmp_path: Path, mon
     with pytest.raises(ValueError, match="scan_scope_unsupported"):
         client.run_once()
     collect.assert_not_called()
+
+
+def test_scan_context_binds_workflow_and_device_without_requiring_legacy_fields(tmp_path: Path) -> None:
+    task = {"id": SCAN, "scan_kind": "deep", "approved_roots": [str(tmp_path)]}
+    context = {
+        "version": 1, "deviceId": DEVICE, "scanId": SCAN,
+        "runId": "52f1a55e-67bc-44e2-8cfe-779343c17002",
+        "correlationId": "11c0d04b-9514-4ad8-983f-aaf4c21f32f2",
+    }
+    capabilities = (INVENTORY_CAPABILITY,)
+    legacy = parse_scan_request(task, device_id=DEVICE, capabilities=capabilities)
+    assert legacy.run_id is None and legacy.correlation_id is None
+    request = parse_scan_request(task, device_id=DEVICE, capabilities=capabilities, context=context)
+    assert request.run_id == context["runId"]
+    assert request.correlation_id == context["correlationId"]
+    for patch in ({"version": 2}, {"version": True}, {"deviceId": SCAN},
+                  {"scanId": DEVICE}, {"correlationId": "invalid"}):
+        with pytest.raises(ValueError, match="scan_context_invalid"):
+            parse_scan_request(task, device_id=DEVICE, capabilities=capabilities,
+                               context={**context, **patch})

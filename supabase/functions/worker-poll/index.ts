@@ -1,5 +1,6 @@
 // Edge bundle generation AI-266.
 import { authenticateWorker, workerService } from "../_shared/worker-auth.ts";
+import { workerScanContextSchema } from "../_shared/worker-scan-context.ts";
 import {
   assessWorkerCompatibility,
   MINIMUM_WORKER_VERSION,
@@ -92,13 +93,29 @@ Deno.serve(async (request) => {
     );
   }
   const scan = await workerService.from("digital_scans").select(
-    "id,scan_kind,approved_roots",
+    "id,scan_kind,approved_roots,run_id",
   ).eq("device_id", auth.device.id).in("status", [
     "queued",
     "waiting_for_device",
   ])
     .order("created_at").limit(1).maybeSingle();
   if (scan.data) {
+    let scanContext;
+    if (scan.data.run_id) {
+      const run = await workerService.from("workflow_runs").select("correlation_id")
+        .eq("id", scan.data.run_id).eq("user_id", auth.device.user_id).maybeSingle();
+      const context = workerScanContextSchema.safeParse({
+        version: 1,
+        deviceId: auth.device.id,
+        scanId: scan.data.id,
+        runId: scan.data.run_id,
+        correlationId: run.data?.correlation_id,
+      });
+      if (run.error || !context.success) {
+        return json({ code: "scan_context_unavailable", stage: "poll" }, 500, requestId);
+      }
+      scanContext = context.data;
+    }
     const updated = await workerService.from("digital_scans").update({
       status: "running",
       progress: 1,
@@ -107,7 +124,7 @@ Deno.serve(async (request) => {
       .select("id,scan_kind,approved_roots").maybeSingle();
     if (updated.data) {
       return json(
-        { scan: updated.data, manifest: null, stage: "poll" },
+        { scan: updated.data, scanContext, manifest: null, stage: "poll" },
         200,
         requestId,
       );
