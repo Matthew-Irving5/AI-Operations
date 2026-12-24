@@ -164,7 +164,7 @@ function changedFiles(base: string): string[] {
   }
   return [...files].sort();
 }
-export function buildImpactPlan(files: string[]): ImpactPlan {
+export function buildImpactPlan(files: string[], requestedWebTests: string[] = []): ImpactPlan {
   const normalized = files.map((file) => file.replaceAll('\\', '/'));
   const rootFiles = new Set([
     '.env.example',
@@ -213,7 +213,7 @@ export function buildImpactPlan(files: string[]): ImpactPlan {
     'apps/web/lib/google-picker-token.test.ts',
     'apps/web/lib/google-picker-token-memory.test.ts',
   ]);
-  const webTestFiles =
+  let webTestFiles =
     normalized.length && normalized.every((file) => isolatedWebTests.has(file) && existsSync(file))
       ? [...new Set(normalized)].sort()
       : [];
@@ -279,6 +279,18 @@ export function buildImpactPlan(files: string[]): ImpactPlan {
         file === 'pnpm-lock.yaml' ||
         /(?:auth|security|credential|rls|permission|secret)/i.test(file),
     ) || workerPreview;
+  if (requestedWebTests.length) {
+    if (security || fullCore || normalized.some((file) => !file.startsWith('apps/web/')) || !web) {
+      throw new Error('Ticket web test selection requires exclusively non-security web changes.');
+    }
+    const tests = requestedWebTests.map((file) => file.replaceAll('\\', '/'));
+    for (const file of tests) {
+      if (!/^apps\/web\/(?:[^/.][^/]*\/)*[^/]+\.test\.tsx?$/.test(file) || !existsSync(file)) {
+        throw new Error(`Invalid ticket web test file: ${file}`);
+      }
+    }
+    webTestFiles = [...new Set(tests)].sort();
+  }
   const packageDirs = new Set<string>();
   for (const file of normalized) {
     const match = file.match(/^packages\/([^/]+)\//);
@@ -634,6 +646,23 @@ function argValue(name: string): string | undefined {
   return inline?.slice(name.length + 1);
 }
 
+export function ticketTestFiles(args: string[]): string[] {
+  const files: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === '--test-file') {
+      const value = args[++index];
+      if (!value || value.startsWith('--')) throw new Error('Missing value for --test-file.');
+      files.push(value);
+    } else if (arg.startsWith('--test-file=')) {
+      const value = arg.slice('--test-file='.length);
+      if (!value) throw new Error('Missing value for --test-file.');
+      files.push(value);
+    }
+  }
+  return files;
+}
+
 export function selectedChecks(
   plan: ImpactPlan,
   lane: 'all' | 'core' | 'boundary' | 'pr',
@@ -753,7 +782,7 @@ function main(): void {
     argValue('--base') ??
     (process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main');
   const lane = verificationLane(argValue('--lane'));
-  const plan = buildImpactPlan(changedFiles(base));
+  const plan = buildImpactPlan(changedFiles(base), ticketTestFiles(process.argv.slice(2)));
   process.stdout.write(
     `Impact plan: ${plan.profiles.join(', ')}\nChanged files: ${plan.files.length}\n`,
   );
