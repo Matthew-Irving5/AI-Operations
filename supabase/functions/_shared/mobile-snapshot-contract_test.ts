@@ -156,6 +156,20 @@ Deno.test("unsupported and malformed transport versions fail with a redacted rea
     const parsed = mobileEnvelopeSchema.safeParse({
       ...envelope,
       schema_version,
+      sources: [{
+        source: "health",
+        requested: true,
+        captured: true,
+        captured_at: envelope.captured_at,
+        record_count: 1,
+        error: null,
+      }],
+      records: [{
+        record_id: "synthetic-health",
+        source: "health",
+        kind: "health_sample",
+        payload: { type: "Steps", value: "12", unit: "count" },
+      }],
     });
     assert(!parsed.success);
     assertEquals(
