@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 EXCLUDED_NAMES = frozenset({"node_modules", ".venv", "venv", ".ssh", "cache", "caches"})
@@ -14,6 +15,7 @@ class InventoryItem:
     filename: str
     size_bytes: int
     sha256: str | None
+    modified_at: str
 
 def is_excluded(path: Path) -> bool:
     parts = {part.lower() for part in path.parts}
@@ -41,5 +43,8 @@ def collect(roots: tuple[Path, ...], hash_max_bytes: int = 10_000_000) -> list[I
             if stat.st_size <= hash_max_bytes:
                 with path.open("rb") as source:
                     digest = hashlib.file_digest(source, "sha256").hexdigest()
-            items.append(InventoryItem(hashlib.sha256(str(path).encode()).hexdigest(), path.name, stat.st_size, digest))
+            items.append(InventoryItem(
+                hashlib.sha256(str(path).encode()).hexdigest(), path.name, stat.st_size, digest,
+                datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
+            ))
     return items

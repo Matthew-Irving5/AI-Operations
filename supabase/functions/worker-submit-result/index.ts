@@ -1,6 +1,7 @@
 // Edge bundle generation AI-266.
 import { authenticateWorker, workerService } from "../_shared/worker-auth.ts";
 import { completedWorkerScanResponse } from "../_shared/worker-result-replay.ts";
+import { workerInventorySchema } from "../_shared/worker-inventory.ts";
 
 const json = (
   body: unknown,
@@ -35,24 +36,11 @@ Deno.serve(async (request) => {
     deviceId?: string;
     scanId?: string;
     signatureB64?: string;
-    inventory?: Array<
-      {
-        pathToken: string;
-        filename: string;
-        sizeBytes: number;
-        sha256?: string;
-      }
-    >;
+    inventory?: unknown;
   } | null;
+  const inventory = workerInventorySchema.safeParse(body?.inventory);
   if (
-    !body?.deviceId || !body.scanId || !Array.isArray(body.inventory) ||
-    !body.signatureB64 ||
-    body.inventory.length > 10_000 || body.inventory.some((item) =>
-      !/^[a-f0-9]{64}$/.test(item.pathToken) || !item.filename ||
-      item.filename.includes("/") || item.filename.includes("\\") ||
-      !Number.isSafeInteger(item.sizeBytes) || item.sizeBytes < 0 ||
-      (item.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(item.sha256))
-    )
+    !body?.deviceId || !body.scanId || !body.signatureB64 || !inventory.success
   ) {
     return json({ code: "invalid_result", stage: "result" }, 400, requestId);
   }
@@ -117,13 +105,14 @@ Deno.serve(async (request) => {
   if (replay) {
     return replay;
   }
-  const rows = body.inventory.map((item) => ({
+  const rows = inventory.data.map((item) => ({
     scan_id: scan.data!.id,
     user_id: scan.data!.user_id,
     path_token: item.pathToken,
     filename: item.filename,
     size_bytes: item.sizeBytes,
     sha256: item.sha256 ?? null,
+    modified_at: item.modifiedAt ?? null,
   }));
   if (rows.length) {
     const stored = await workerService.from("digital_inventory_items").upsert(
