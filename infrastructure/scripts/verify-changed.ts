@@ -507,10 +507,23 @@ export function edgeTestArgs(files: string[], ci = Boolean(process.env.CI)): str
   const suites = readdirSync(directory)
     .filter((entry) => entry.endsWith('_test.ts'))
     .map((entry) => directory + '/' + entry);
+  // The standalone Health file parser has one direct contract suite and no
+  // runtime consumers yet. Require the exact pair; other changes use the sweep.
+  const healthParser = directory + '/health-ingest-contract.ts';
+  const healthParserTest = directory + '/health-ingest-contract_test.ts';
+  const uniqueFiles = new Set(files);
+  const healthParserOnly =
+    !ci &&
+    uniqueFiles.size === 2 &&
+    uniqueFiles.has(healthParser) &&
+    uniqueFiles.has(healthParserTest) &&
+    suites.includes(healthParserTest);
   const focused = !ci && files.length > 0 && files.every((file) => suites.includes(file));
-  const tests = focused
-    ? new Set(files)
-    : [...suites, 'supabase/functions/ai-execute/provider-submission.test.ts'];
+  const tests = healthParserOnly
+    ? [healthParserTest]
+    : focused
+      ? new Set(files)
+      : [...suites, 'supabase/functions/ai-execute/provider-submission.test.ts'];
   return ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE', ...tests];
 }
 
