@@ -30,3 +30,11 @@ requires its private archive gateway. It is not required for the supported Short
 
 Screen Time is experimental and disabled by default. A manual JSON/CSV import may be configured only
 when an official export is available. Health reports are not diagnosis, treatment, or medical advice.
+
+## Retry a saved Health snapshot
+
+If delivery fails and the paired device has saved its original v1 JSON snapshot, submit that file to the same mobile snapshot endpoint. Use POST with a multipart form containing exactly one file field named `file`. Keep the existing device bearer token in the authorization header. Never put credentials in the file.
+
+Use a Health-only snapshot containing one captured Health source and 1–2,500 `health_sample` records. The declared record count must match. The entire request including form framing must fit within 8 MiB. Mixed sources, extra files, and attachments are rejected. A native Health XML archive or a bulk exporter payload does not match this format.
+
+Keep the original request, snapshot and record identifiers when retrying. Check the returned receipt and adaptation status before relying on a sample. Keep the original local file until the import is confirmed.
