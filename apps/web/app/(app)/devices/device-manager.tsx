@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { confirmsDeviceRevocation } from '../../../lib/device-revocation-result';
+import { startDeviceStatusRefresh } from '../../../lib/device-status-refresh';
 import type { WorkerDevice } from '../../../lib/platform-data';
 import { titleCase, workerDisplayState } from '../../../lib/worker-state';
 import { WorkerVersion } from './worker-version';
@@ -246,6 +247,13 @@ export function DeviceManager({
   function checkConnection() {
     startRefresh(() => router.refresh());
   }
+
+  const hasVisibleDevices = devices.some((device) => device.state !== 'revoked');
+
+  useEffect(() => {
+    if (!hasVisibleDevices || Object.keys(controlTargets).length > 0) return;
+    return startDeviceStatusRefresh(() => router.refresh());
+  }, [controlTargets, hasVisibleDevices, router]);
 
   useEffect(() => {
     const waitingForControl = Object.keys(controlTargets).length > 0;
