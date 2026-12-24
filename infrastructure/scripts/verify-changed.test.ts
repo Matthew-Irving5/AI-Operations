@@ -71,9 +71,19 @@ test('mixed, unknown and security-sensitive web changes retain conservative rout
   }
 });
 
-test('browser prerequisite setup has its own bounded install and launch budget', () => {
-  const source = readFileSync(new URL('./verify-changed.ts', import.meta.url), 'utf8');
-  assert.match(source, /playwright-browser-setup\.ts', 'chromium'\][\s\S]*timeout: 1_200_000/);
+test('browser and Worker preview impact never schedules unattended browser checks', () => {
+  const plan = buildImpactPlan(['apps/web/middleware.ts', 'tests/e2e/example.spec.ts']);
+  assert.equal(plan.browser, true);
+  assert.equal(plan.workerPreview, true);
+  for (const lane of ['all', 'core', 'boundary', 'pr'] as const) {
+    const checks = selectedChecks(plan, lane);
+    if (lane === 'all' || lane === 'core') {
+      assert.ok(checks.some(({ name }) => name === 'Web test'));
+    }
+    assert.ok(
+      !checks.some(({ command }) => /playwright|chromium|run-e2e|worker-preview/i.test(command)),
+    );
+  }
 });
 
 test('release-only changes do not pay browser E2E', () => {

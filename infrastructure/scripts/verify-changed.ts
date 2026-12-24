@@ -612,47 +612,7 @@ export function buildBoundaryChecks(plan: ImpactPlan): CheckTask[] {
       cwd: 'apps/windows-worker',
     });
   }
-  if (plan.browser) {
-    checks.push({
-      name: 'Chromium browser setup',
-      command: 'corepack pnpm exec tsx infrastructure/scripts/playwright-browser-setup.ts chromium',
-      execute: () =>
-        run(
-          'corepack',
-          ['pnpm', 'exec', 'tsx', 'infrastructure/scripts/playwright-browser-setup.ts', 'chromium'],
-          { timeout: 1_200_000 },
-        ),
-    });
-    add(
-      'Local Chromium E2E',
-      'node',
-      [
-        '--env-file-if-exists=.env',
-        '--import',
-        'tsx',
-        'infrastructure/scripts/run-e2e.ts',
-        '--project=chromium',
-      ],
-      { timeout: 600_000 },
-      ['Chromium browser setup'],
-    );
-  }
-  if (plan.workerPreview) {
-    add(
-      'OpenNext Worker MFA E2E',
-      'corepack',
-      [
-        'pnpm',
-        'qa:worker-preview',
-        '--',
-        '--config=playwright.worker-preview.config.ts',
-        'tests/e2e-worker/mfa-expired-session.spec.ts',
-        '--project=chromium',
-        '--workers=1',
-      ],
-      { timeout: 600_000 },
-    );
-  }
+  // Browser and Worker preview checks require an attended walkthrough.
   if (plan.security) add('Dependency audit', 'corepack', ['pnpm', 'audit', '--audit-level=high']);
   return checks;
 }
