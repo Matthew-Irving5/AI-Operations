@@ -4,6 +4,7 @@ import {
   mobileEnvelopeSchema,
   mobileIdentifier,
   mobileRecordSchema,
+  mobileReminderValidationCode,
 } from "../_shared/mobile-snapshot-contract.ts";
 import { normalizeMobileShortcutEnvelope } from "../_shared/mobile-snapshot-compatibility.ts";
 import {
@@ -285,6 +286,18 @@ Deno.serve(async (request) => {
     );
   }
   const envelope = parsed.data;
+  for (const record of envelope.records) {
+    const code = mobileReminderValidationCode(record);
+    if (code) {
+      return errorResponse(
+        diagnosticId,
+        400,
+        code,
+        "reminder_scope_validation",
+        "The Reminder record does not match the scoped v2 contract.",
+      );
+    }
+  }
   if (
     new Set(envelope.sources.map((source) => source.source)).size !==
       envelope.sources.length
