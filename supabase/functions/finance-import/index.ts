@@ -4,6 +4,7 @@ import {
 } from "../_shared/finance-replay.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import {
+  financeTransactionIdentity,
   financeTransactionInsert,
   storeFinanceTransactions,
 } from "../_shared/finance-transactions.ts";
@@ -447,15 +448,7 @@ Deno.serve(async (request) => {
         statementId: statement.data!.id,
         currency: payload.currency as string,
         transactionHash: await sha256(
-          [
-            row.externalId,
-            row.transactionDate,
-            row.description,
-            row.amount,
-            payload.currency,
-          ].join(
-            "\u0000",
-          ),
+          financeTransactionIdentity(row, payload.currency as string),
         ),
         requestId,
       })

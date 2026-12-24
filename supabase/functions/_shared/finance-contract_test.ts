@@ -101,3 +101,68 @@ Deno.test("finance CSV preserves optional exact running balances", () => {
     assertEquals(legacy.rows[0]?.balanceAfterMinor, undefined);
   }
 });
+
+Deno.test("finance CSV preserves pending evidence without including it in settled close", () => {
+  const parsed = parseFinanceCsv(
+    "id,date,description,amount,balance_after,status\n" +
+      "1,2026-01-01,Salary,100.01,100.01,settled\n" +
+      "2,2026-01-02,Rent,-25.01,,settled\n" +
+      "3,2026-01-03,Pending debit,-10.00,,pending\n" +
+      "4,2026-02-01,Pending credit,5.00,,pending",
+  );
+  assert("rows" in parsed);
+  if ("rows" in parsed) {
+    assertEquals(parsed.rows.map((row) => row.status), [
+      "settled",
+      "settled",
+      "pending",
+      "pending",
+    ]);
+    const close = deriveFinanceClose(parsed.rows, "0.00", "75.00");
+    assertEquals(close.amountTotalMinor, 7500n);
+    assertEquals(close.calculatedClosingMinor, 7500n);
+    assertEquals(close.readiness, "ready");
+    assertEquals(close.reconciled, true);
+    assertEquals(close.periodEnd, "2026-02-01");
+    assertEquals(parsed.rows.length, 4);
+  }
+});
+
+Deno.test("pending-only statements cannot report a reconciled close", () => {
+  const parsed = parseFinanceCsv(
+    "id,date,description,amount,status\n1,2026-01-01,Pending,10.00,pending",
+  );
+  assert("rows" in parsed);
+  if ("rows" in parsed) {
+    const close = deriveFinanceClose(parsed.rows, "100.00", "100.00");
+    assertEquals(close.amountTotalMinor, 0n);
+    assertEquals(close.calculatedClosingMinor, null);
+    assertEquals(close.readiness, "blocked");
+    assertEquals(close.reconciled, false);
+    assertEquals(close.blockers, ["no_settled_transactions"]);
+    assertEquals(close.periodStart, "2026-01-01");
+    assertEquals(close.periodEnd, "2026-01-01");
+  }
+});
+
+Deno.test("legacy CSV defaults to settled and explicit statuses are validated", () => {
+  for (
+    const header of [
+      "id,date,description,amount",
+      "id,date,description,amount,balance_after",
+    ]
+  ) {
+    const suffix = header.endsWith("balance_after") ? ",0" : "";
+    const parsed = parseFinanceCsv(
+      header + "\n1,2026-01-01,Fixture,1" + suffix,
+    );
+    assert("rows" in parsed);
+    if ("rows" in parsed) assertEquals(parsed.rows[0]?.status, "settled");
+  }
+  for (const status of ["", "unknown", "Pending"]) {
+    const parsed = parseFinanceCsv(
+      "id,date,description,amount,status\n1,2026-01-01,Fixture,1," + status,
+    );
+    assertEquals("code" in parsed ? parsed.code : "", "statement_parse_failed");
+  }
+});

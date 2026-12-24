@@ -2,6 +2,7 @@ import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { parseFinanceCsv } from "./finance-contract.ts";
 import {
+  financeTransactionIdentity,
   financeTransactionInsert,
   storeFinanceTransactions,
 } from "./finance-transactions.ts";
@@ -84,4 +85,30 @@ Deno.test("import persists optional exact running balances through the transacti
     "-1234567890123.45",
     null,
   ]);
+});
+
+Deno.test("pending and settled observations persist distinct identities without changing legacy hashes", () => {
+  const parsed = parseFinanceCsv(
+    "id,date,description,amount,status\nref,2026-01-01,Test,1.00,pending",
+  );
+  if (!("rows" in parsed)) throw new Error(parsed.detail);
+  const row = parsed.rows[0]!;
+  const settled = { ...row, status: "settled" as const };
+  const legacy = ["ref", "2026-01-01", "Test", "1.00", "GBP"].join("\u0000");
+  assertEquals(financeTransactionIdentity(settled, "GBP"), legacy);
+  assertEquals(
+    financeTransactionIdentity(row, "GBP"),
+    legacy + "\u0000pending",
+  );
+  for (const observation of [row, settled]) {
+    const inserted = financeTransactionInsert(observation, {
+      accountId: "account",
+      userId: "owner",
+      statementId: "statement",
+      currency: "GBP",
+      requestId: "request",
+      transactionHash: "a".repeat(64),
+    });
+    assertEquals(inserted.settlement_status, observation.status);
+  }
 });

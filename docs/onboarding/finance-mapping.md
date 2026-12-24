@@ -57,3 +57,15 @@ statement, transaction count, and reconciled close period. Once enabled, click
 it once. The stored checklist metadata must contain the evidence IDs and
 verification time; a manually forced checkbox or an unverified success page
 does not count.
+
+## Statements with pending transactions
+
+For a mixed statement, append a `status` column after `amount` or after the optional `balance_after` column. Use `pending` or `settled` on every row. Files without a status column are treated as settled.
+
+```csv
+id,date,description,amount,balance_after,status
+fixture-004,2026-09-13,Transport,-5.00,160.00,settled
+fixture-005,2026-09-14,Groceries,-12.00,,pending
+```
+
+With an opening balance of `165.00`, the settled closing balance is `160.00`. An all-pending statement cannot reconcile a close. When the bank settles a pending item, a later statement can retain its original transaction ID. Both observations retain their statement references.

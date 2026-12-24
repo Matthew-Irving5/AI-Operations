@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(9);
+select plan(12);
 
 -- Synthetic fixtures exist only inside the rollback-only test transaction.
 alter table public.app_users drop constraint app_users_email_check;
@@ -74,5 +74,25 @@ select is((select balance_after from public.finance_transactions
 reset role;
 select ok(not has_table_privilege('authenticated', 'public.finance_transactions', 'INSERT'),
   'browser cannot insert transactions directly');
+set local role service_role;
+insert into public.finance_transactions(user_id,account_id,statement_id,external_id,
+  transaction_date,description,amount,currency,settlement_status,transaction_hash)
+select user_id,account_id,statement_id,'pending-then-settled',transaction_date,description,
+  4.50,currency,state,repeat(digit,64)
+from public.finance_transactions cross join (values ('pending','1'),('settled','2')) phases(state,digit)
+where account_id='10000000-0000-0000-0000-000000000246' and external_id='synthetic-id';
+select is((select sum(amount) from public.finance_transactions
+ where account_id='10000000-0000-0000-0000-000000000246' and external_id='pending-then-settled'
+ and settlement_status='settled'),4.50::numeric,'settlement counts once without erasing pending evidence');
+select is((select count(*) from public.finance_transactions
+ where account_id='10000000-0000-0000-0000-000000000246' and external_id='pending-then-settled'),2::bigint,
+ 'both lifecycle observations retain provenance');
+select throws_ok($$insert into public.finance_transactions(user_id,account_id,statement_id,external_id,
+ transaction_date,description,amount,currency,settlement_status,transaction_hash)
+ select user_id,account_id,statement_id,external_id,transaction_date,description,amount+1,currency,settlement_status,repeat('3',64)
+ from public.finance_transactions where account_id='10000000-0000-0000-0000-000000000246'
+ and external_id='pending-then-settled' and settlement_status='settled'$$,
+ '23505',null,'a conflicting second settlement is rejected');
+reset role;
 select * from finish();
 rollback;

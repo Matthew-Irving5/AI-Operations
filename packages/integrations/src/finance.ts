@@ -6,6 +6,8 @@ export type ParsedFinanceTransaction = Readonly<{
   description: string;
   amountMinor: number;
   currency: string;
+  status?: 'pending' | 'settled';
+  balanceAfter?: string;
 }>;
 
 function moneyMinor(value: string): number {
@@ -29,23 +31,41 @@ export function parseFinanceCsv(
 ): readonly ParsedFinanceTransaction[] {
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error('finance_currency_invalid');
   const [header, ...rows] = csv.trim().split(/\r?\n/);
-  if (header?.trim().toLowerCase() !== 'id,date,description,amount')
+  const headerText = header?.trim().toLowerCase();
+  const hasStatus =
+    headerText === 'id,date,description,amount,status' ||
+    headerText === 'id,date,description,amount,balance_after,status';
+  const hasBalance =
+    headerText === 'id,date,description,amount,balance_after' ||
+    headerText === 'id,date,description,amount,balance_after,status';
+  if (headerText !== 'id,date,description,amount' && !hasStatus && !hasBalance)
     throw new Error('finance_csv_header_invalid');
   return rows.filter(Boolean).map((line) => {
-    const [externalId, date, description, amount, extra] = line
-      .split(',')
-      .map((value) => value.trim());
+    const fields = line.split(',').map((value) => value.trim());
+    const [externalId, date, description, amount] = fields;
+    const balanceAfter = hasBalance ? fields[4] : undefined;
+    const status = hasStatus ? fields[hasBalance ? 5 : 4] : undefined;
     if (
       !externalId ||
       !date ||
       !description ||
       amount === undefined ||
-      extra !== undefined ||
+      (hasStatus && status !== 'pending' && status !== 'settled') ||
+      fields.length !== 4 + Number(hasBalance) + Number(hasStatus) ||
       !isCalendarDate(date)
     ) {
       throw new Error('finance_csv_row_invalid');
     }
-    return { externalId, date, description, amountMinor: moneyMinor(amount), currency };
+    if (balanceAfter) moneyMinor(balanceAfter);
+    return {
+      externalId,
+      date,
+      description,
+      amountMinor: moneyMinor(amount),
+      currency,
+      ...(hasStatus ? { status: status as 'pending' | 'settled' } : {}),
+      ...(balanceAfter ? { balanceAfter } : {}),
+    };
   });
 }
 
@@ -58,13 +78,14 @@ export function financeTransactionHash(transaction: ParsedFinanceTransaction): s
         transaction.description,
         transaction.amountMinor,
         transaction.currency,
+        ...(transaction.status === 'pending' ? ['pending'] : []),
       ].join('\u0000'),
     )
     .digest('hex');
 }
 
 export function settledStatementTotals(
-  rows: readonly (ParsedFinanceTransaction & { readonly status: 'pending' | 'settled' })[],
+  rows: readonly ParsedFinanceTransaction[],
   currency: string,
 ) {
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error('finance_currency_invalid');
@@ -72,7 +93,7 @@ export function settledStatementTotals(
   let outflowMinor = 0;
   for (const row of rows) {
     if (row.currency !== currency) throw new Error('finance_currency_mismatch');
-    if (row.status !== 'settled') continue;
+    if (row.status === 'pending') continue;
     if (!Number.isSafeInteger(row.amountMinor)) throw new Error('finance_amount_out_of_range');
     if (row.amountMinor > 0) inflowMinor += row.amountMinor;
     else outflowMinor += row.amountMinor;
