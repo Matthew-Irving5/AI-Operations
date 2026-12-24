@@ -81,3 +81,19 @@ export function validateProcurementResearch(context: unknown, output: unknown) {
   });
   return { revision, correlationId, provenance, decision };
 }
+
+// Matches the two JSON arguments of commit_instrumented_ai_procurement_report_with_queue.
+// The run owns the revision link, so a provider cannot choose the predecessor.
+export function procurementCommitArguments(
+  research: ReturnType<typeof validateProcurementResearch>,
+) {
+  const { decision, correlationId, provenance } = research;
+  if (
+    provenance.length > 100 ||
+    decision.candidates.some((c) => c.title.length > 300)
+  ) throw new Error("Procurement snapshot exceeds storage bounds");
+  return {
+    p_decision: { ...decision, correlationId, provenance },
+    p_sources: provenance,
+  };
+}

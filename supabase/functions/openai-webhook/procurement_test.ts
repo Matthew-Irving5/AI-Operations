@@ -1,4 +1,7 @@
-import { validateProcurementResearch } from "./procurement.ts";
+import {
+  procurementCommitArguments,
+  validateProcurementResearch,
+} from "./procurement.ts";
 import { strict as assert } from "node:assert";
 const url = "https://example.org/a";
 const time = "2026-12-20T00:00:00Z";
@@ -119,4 +122,14 @@ Deno.test("rejects purchases, payment fields, request overrides and provider win
       validateProcurementResearch(context, { ...output, ...patch })
     );
   }
+});
+
+Deno.test("binds the RPC snapshot and source rows to identical provenance", () => {
+  const { p_decision, p_sources } = procurementCommitArguments(
+    validateProcurementResearch(context, output),
+  );
+  assert.deepEqual(p_sources, [source]);
+  assert.deepEqual(p_decision.provenance, p_sources);
+  assert.equal(p_decision.correlationId, context.correlationId);
+  assert.equal(p_decision.results[0]?.rank, 1);
 });
