@@ -418,6 +418,16 @@ Deno.serve(async (request) => {
     ),
   );
   const stored = await storeFinanceTransactions(service, transactions);
+  if (stored.failure) {
+    return failure(
+      requestId,
+      stored.failure.code,
+      stored.failure.status,
+      "persistence.transaction_upsert",
+      "The statement was archived but a transaction conflicts with existing data.",
+      "Provide the request ID for reconciliation before retrying.",
+    );
+  }
   if (stored.error || !stored.data) {
     return failure(
       requestId,

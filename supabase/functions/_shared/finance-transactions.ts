@@ -41,13 +41,21 @@ export function financeTransactionInsert(
   };
 }
 
-export function storeFinanceTransactions(
+export async function storeFinanceTransactions(
   client: SupabaseClient,
   transactions: FinanceTransactionInsert[],
 ) {
   // Preserve the first statement and its provenance on overlapping imports.
-  return client.from("finance_transactions").upsert(transactions, {
+  const result = await client.from("finance_transactions").upsert(transactions, {
     onConflict: "account_id,transaction_hash",
     ignoreDuplicates: true,
   }).select("id");
+  if (result.error?.code === "23505") {
+    return {
+      data: null,
+      error: null,
+      failure: { code: "finance_transaction_conflict", status: 409 } as const,
+    };
+  }
+  return { ...result, failure: null };
 }
