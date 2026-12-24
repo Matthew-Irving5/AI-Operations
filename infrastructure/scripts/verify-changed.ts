@@ -99,6 +99,7 @@ export function runChecks(
 
 type ImpactPlan = {
   files: string[];
+  unclassifiedFiles: string[];
   webTestFiles: string[];
   profiles: string[];
   packages: string[];
@@ -165,6 +166,47 @@ function changedFiles(base: string): string[] {
 }
 export function buildImpactPlan(files: string[]): ImpactPlan {
   const normalized = files.map((file) => file.replaceAll('\\', '/'));
+  const rootFiles = new Set([
+    '.env.example',
+    '.gitattributes',
+    '.gitignore',
+    '.gitleaks.toml',
+    '.prettierignore',
+    '.prettierrc.json',
+    'package.json',
+    'pnpm-lock.yaml',
+    'pnpm-workspace.yaml',
+    'turbo.json',
+    'tsconfig.base.json',
+    'deno.lock',
+    'playwright.config.ts',
+    'playwright.live.config.ts',
+    'playwright.visual.config.ts',
+    'playwright.worker-preview.config.ts',
+  ]);
+  const unclassifiedFiles = normalized.filter((file) => {
+    if (rootFiles.has(file) || (!file.includes('/') && file.endsWith('.md'))) return false;
+    if (file.startsWith('packages/')) {
+      const directory = file.split('/')[1];
+      return !directory || !packageName(directory);
+    }
+    return (
+      file !== 'supabase/config.toml' &&
+      ![
+        'apps/web/',
+        'apps/windows-worker/',
+        'supabase/functions/',
+        'supabase/migrations/',
+        'supabase/tests/',
+        'infrastructure/scripts/',
+        'docs/',
+        '.github/workflows/',
+        '.agents/',
+        'tests/e2e/',
+        'tests/e2e-worker/',
+      ].some((prefix) => file.startsWith(prefix))
+    );
+  });
   // These isolated token tests exercise pure helpers without a browser or service.
   // Any other path keeps the existing conservative boundary selection.
   const isolatedWebTests = new Set([
@@ -255,6 +297,7 @@ export function buildImpactPlan(files: string[]): ImpactPlan {
   if (!profiles.length) profiles.push('static');
   return {
     files: normalized,
+    unclassifiedFiles,
     webTestFiles,
     profiles,
     packages: [...packageDirs].sort(),
@@ -635,6 +678,11 @@ export function selectedChecks(
   plan: ImpactPlan,
   lane: 'all' | 'core' | 'boundary' | 'pr',
 ): CheckTask[] {
+  if (plan.unclassifiedFiles.length) {
+    throw new Error(
+      `Unclassified verification impact. Investigate routing for: ${plan.unclassifiedFiles.join(', ')}`,
+    );
+  }
   if (!plan.files.length) return [];
   return [
     ...(lane === 'all' || lane === 'core' ? buildCoreChecks(plan) : []),
@@ -751,12 +799,19 @@ function main(): void {
   );
   if (process.argv.includes('--plan')) {
     process.stdout.write(
-      `${JSON.stringify({ ...plan, lane, checks: explainChecks(plan, selectedChecks(plan, lane)) }, null, 2)}\n`,
+      `${JSON.stringify({ ...plan, lane, blocked: plan.unclassifiedFiles.length > 0, checks: plan.unclassifiedFiles.length ? [] : explainChecks(plan, selectedChecks(plan, lane)) }, null, 2)}\n`,
     );
     return;
   }
   if (!plan.files.length) {
     process.stdout.write('No changed files; nothing to verify.\n');
+    return;
+  }
+  if (plan.unclassifiedFiles.length) {
+    process.stderr.write(
+      `Verification blocked. Investigate routing for: ${plan.unclassifiedFiles.join(', ')}\n`,
+    );
+    process.exitCode = 1;
     return;
   }
   const results = runChecks(selectedChecks(plan, lane));
