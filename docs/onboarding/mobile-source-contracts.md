@@ -56,6 +56,16 @@ Requests over an envelope limit fail as a whole with structured diagnostics;
 records are never silently truncated. A record over its individual size/depth
 limit is retained as a rejected raw record while valid siblings continue.
 
+## Scoped Reminders
+
+The v1 transport requires Reminder payloads to declare numeric
+`contract_version: 2` and an explicit `list` of `Fitness Plan`,
+`Household & Personal`, or `AI Actions`. The endpoint checks the scope shape
+before persistence. The authenticated ingest function checks membership
+against the paired device's enabled lists before storing the snapshot. Other
+mobile sources retain their v1 contracts. Typed payload errors remain available
+through the adapter's rejection and retry evidence.
+
 ## iOS Shortcuts compatibility
 
 Before enforcing the strict v1 contract, the endpoint safely handles the small

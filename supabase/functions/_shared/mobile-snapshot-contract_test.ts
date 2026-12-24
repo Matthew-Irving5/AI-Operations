@@ -6,7 +6,66 @@ import { MOBILE_LIMITS } from "./mobile-snapshot.ts";
 import {
   mobileEnvelopeSchema,
   mobileRecordSchema,
+  mobileReminderValidationCode,
 } from "./mobile-snapshot-contract.ts";
+
+const reminder = {
+  record_id: "synthetic-reminder",
+  source: "reminders",
+  kind: "reminder",
+  payload: {
+    contract_version: 2,
+    list: "AI Actions",
+    title: "Synthetic",
+    notes: "",
+    priority: "none",
+    is_completed: false,
+    is_flagged: false,
+    due_at: "",
+    completion_at: "",
+    url: "",
+    has_subtasks: false,
+  },
+};
+
+Deno.test("Reminder scope validation rejects malformed payloads before ingest", () => {
+  assertEquals(mobileReminderValidationCode(reminder), null);
+  assertEquals(
+    mobileReminderValidationCode({
+      ...reminder,
+      payload: { ...reminder.payload, contract_version: 3 },
+    }),
+    "reminder_v2_required",
+  );
+  for (const list of [undefined, null, "Unapproved", 1]) {
+    assertEquals(
+      mobileReminderValidationCode({
+        ...reminder,
+        payload: { ...reminder.payload, list },
+      }),
+      "invalid_reminders_v2_payload",
+    );
+  }
+  assertEquals(
+    mobileReminderValidationCode({
+      ...reminder,
+      payload: { ...reminder.payload, is_flagged: "false" },
+    }),
+    null, // Typed adaptation retains its own rejection and retry evidence.
+  );
+  assertEquals(
+    mobileReminderValidationCode({ ...reminder, source: "calendar" }),
+    "reminder_v2_required",
+  );
+  assertEquals(
+    mobileReminderValidationCode({
+      source: "calendar",
+      kind: "calendar_event",
+      payload: {},
+    }),
+    null,
+  );
+});
 
 Deno.test("mobile records do not require optional Apple identity timestamps", () => {
   assert(

@@ -34,6 +34,31 @@ export const mobileRecordSchema = z.object({
   modified_at: mobileOffsetTimestamp.nullable().optional(),
   payload: z.record(z.string(), z.unknown()),
 }).strict();
+
+const reminderV2Scope = z.object({
+  contract_version: z.literal(2),
+  list: z.enum(["Fitness Plan", "Household & Personal", "AI Actions"]),
+});
+
+// Device-specific list membership is checked by the authenticated ingest RPC.
+export function mobileReminderValidationCode(raw: unknown): string | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const record = raw as Record<string, unknown>;
+  if (record.source !== "reminders" && record.kind !== "reminder") return null;
+  if (record.source !== "reminders" || record.kind !== "reminder") {
+    return "reminder_v2_required";
+  }
+  const payload = record.payload;
+  if (
+    typeof payload !== "object" || payload === null ||
+    (payload as Record<string, unknown>).contract_version !== 2
+  ) {
+    return "reminder_v2_required";
+  }
+  return reminderV2Scope.safeParse(payload).success
+    ? null
+    : "invalid_reminders_v2_payload";
+}
 export const mobileEnvelopeSchema = z.object({
   // Reminder payloads may use contract_version 2 within the v1 transport.
   schema_version: z.literal(1, { error: "unsupported_schema_version" }),
