@@ -10,6 +10,8 @@ import {
   shellSafeArguments,
   webTestArgs,
   verificationLane,
+  selectedChecks,
+  explainChecks,
 } from './verify-changed';
 
 test('isolated Picker token tests select only their Vitest files without browser or service setup', () => {
@@ -276,4 +278,35 @@ test('verification lanes reject unknown values instead of passing without checks
   for (const lane of ['', 'unknown', 'PR']) {
     assert.throws(() => verificationLane(lane), /Unsupported verification lane/);
   }
+});
+
+test('dry-run reports the actual selected commands and their changed-file reasons', () => {
+  const file = 'apps/web/lib/google-picker-token.test.ts';
+  const plan = buildImpactPlan([file]);
+  const checks = selectedChecks(plan, 'core');
+  const report = explainChecks(plan, checks);
+  assert.deepEqual(
+    report.map(({ name, command }) => ({ name, command })),
+    checks.map(({ name, command }) => ({ name, command })),
+  );
+  const web = report.find(({ name }) => name === 'Web test');
+  assert.ok(web);
+  assert.match(web.command, /vitest run lib\/google-picker-token\.test\.ts/);
+  assert.deepEqual(web.changedFiles, [file]);
+  assert.match(web.reason, /Frontend/);
+  assert.ok(!report.some(({ name }) => /Chromium|Database|Edge/.test(name)));
+  assert.deepEqual(selectedChecks(buildImpactPlan([]), 'all'), []);
+});
+
+test('dry-run explains database and Edge boundary selections without executing them', () => {
+  const files = ['supabase/migrations/example.sql', 'supabase/functions/example/index.ts'];
+  const plan = buildImpactPlan(files);
+  const report = explainChecks(plan, selectedChecks(plan, 'boundary'));
+  assert.deepEqual(report.find(({ name }) => name === 'Database/backfill tests')?.changedFiles, [
+    files[0],
+  ]);
+  assert.deepEqual(report.find(({ name }) => name === 'Edge contract tests')?.changedFiles, [
+    files[1],
+  ]);
+  assert.ok(report.every(({ reason, command }) => reason.length > 0 && command.length > 0));
 });

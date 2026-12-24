@@ -3336,6 +3336,69 @@ export type Database = {
           },
         ];
       };
+      health_training_plan_versions: {
+        Row: {
+          created_at: string;
+          ends_on: string;
+          id: string;
+          kind: string;
+          plan_id: string;
+          sessions: NonNullable<Json>;
+          source_id: string;
+          source_kind: string;
+          starts_on: string;
+          supersedes_version_id: string | null;
+          timezone: string;
+          user_id: string;
+          version: number;
+        };
+        Insert: {
+          created_at?: string;
+          ends_on: string;
+          id?: string;
+          kind: string;
+          plan_id: string;
+          sessions: NonNullable<Json>;
+          source_id: string;
+          source_kind: string;
+          starts_on: string;
+          supersedes_version_id?: string | null;
+          timezone?: string;
+          user_id: string;
+          version: number;
+        };
+        Update: {
+          created_at?: string;
+          ends_on?: string;
+          id?: string;
+          kind?: string;
+          plan_id?: string;
+          sessions?: NonNullable<Json>;
+          source_id?: string;
+          source_kind?: string;
+          starts_on?: string;
+          supersedes_version_id?: string | null;
+          timezone?: string;
+          user_id?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'health_training_plan_versions_supersedes_version_id_user_i_fkey';
+            columns: ['supersedes_version_id', 'user_id', 'plan_id'];
+            isOneToOne: false;
+            referencedRelation: 'health_training_plan_versions';
+            referencedColumns: ['id', 'user_id', 'plan_id'];
+          },
+          {
+            foreignKeyName: 'health_training_plan_versions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'app_users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       ingestion_batches: {
         Row: {
           checksum: string;
@@ -7850,6 +7913,10 @@ export type Database = {
       update_onboarding_checklist_item: {
         Args: { p_code: string; p_completed_at: string; p_metadata?: Json; p_user_id: string };
         Returns: undefined;
+      };
+      valid_training_sessions: {
+        Args: { p_end: string; p_sessions: Json; p_start: string };
+        Returns: boolean;
       };
     };
     Enums: {
