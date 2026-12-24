@@ -5,7 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 from ai_operations_worker.inventory import (
-    ScanExclusions, collect, is_reparse_point, validate_scan_roots,
+    ScanExclusions,
+    collect,
+    is_reparse_point,
+    validate_scan_roots,
 )
 
 
