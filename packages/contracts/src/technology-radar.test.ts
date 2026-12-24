@@ -73,6 +73,18 @@ describe('technology radar observation', () => {
 describe('technology radar material comparison', () => {
   const parsed = schema.parse(observation);
 
+  it('matches the database fingerprint fixture', async () => {
+    const fixture = schema.parse({
+      ...parsed,
+      claim: 'Synthetic release',
+      category: 'evaluation',
+      maturity: 'preview',
+      overlap: 'existing',
+    });
+    expect(await technologyRadarFingerprint(fixture))
+      .toBe('4d8f2c7504fb3cfaa2196caaab600d7fc97b1487719d21f9061032c3a16a2777');
+  });
+
   it('identifies a new observation with a stable SHA-256 fingerprint', async () => {
     const result = await compareTechnologyRadarObservations(null, parsed);
     expect(result.kind).toBe('new');
