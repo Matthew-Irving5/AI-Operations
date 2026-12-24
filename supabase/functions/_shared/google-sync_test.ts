@@ -1,3 +1,4 @@
+import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import {
   assert,
   assertEquals,
@@ -10,6 +11,7 @@ import {
   GoogleSyncError,
   hasExactGoogleRoleScopes,
   hasExactGoogleScopes,
+  persistSelectedDriveChanges,
   runSelectedDriveSync,
   shouldRecoverGmailHistoryCursor,
   shouldSeedGmailCursor,
@@ -338,5 +340,90 @@ Deno.test("Drive refresh rejects incomplete metadata without returning partial r
       GoogleSyncError,
     );
     assertEquals(calls, 2);
+  }
+});
+
+const connection = { id: "connection", user_id: "owner" };
+const current = {
+  ...metadata,
+  modifiedTime: "2026-01-01T00:00:00Z",
+  checksum: null,
+};
+function driveStore(selected: string[], prior: unknown[]) {
+  const writes: unknown[] = [];
+  const client = createClient("https://example.invalid", "synthetic", {
+    auth: { persistSession: false },
+    global: {
+      fetch: (input, init) => {
+        const url = new URL(String(input));
+        if (init?.method === "POST") {
+          writes.push(JSON.parse(String(init.body)));
+          return Promise.resolve(new Response(null, { status: 201 }));
+        }
+        assertEquals(url.searchParams.get("user_id"), "eq.owner");
+        if (url.pathname.endsWith("/connections")) {
+          assertEquals(url.searchParams.get("id"), "eq.connection");
+          assertEquals(
+            url.searchParams.get("account_role"),
+            "eq.personal_data_source",
+          );
+          return Promise.resolve(
+            Response.json([{
+              configuration: { selected_drive_file_ids: selected },
+            }]),
+          );
+        }
+        assertEquals(url.searchParams.get("connection_id"), "eq.connection");
+        assertEquals(url.searchParams.get("drive_file_id"), "in.(file_A)");
+        return Promise.resolve(Response.json(prior));
+      },
+    },
+  });
+  return { client, writes };
+}
+const previous = {
+  drive_file_id: "file_A",
+  name: metadata.name,
+  mime_type: metadata.mimeType,
+  modified_at: "2026-01-01T01:00:00+01:00",
+  checksum: null,
+  selected: true,
+  deleted_at: null,
+};
+Deno.test("Drive replay skips unchanged rows even with equivalent timestamp offsets", async () => {
+  const { client, writes } = driveStore(["file_A"], [previous]);
+  assertEquals(
+    await persistSelectedDriveChanges(client, connection, [current]),
+    0,
+  );
+  assertEquals(writes, []);
+});
+Deno.test("Drive writes only new or changed metadata under the same owner", async () => {
+  for (const prior of [[], [{ ...previous, name: "Older" }]]) {
+    const { client, writes } = driveStore(["file_A"], prior);
+    assertEquals(
+      await persistSelectedDriveChanges(client, connection, [current]),
+      1,
+    );
+    assertEquals(writes, [[{
+      ...previous,
+      user_id: "owner",
+      connection_id: "connection",
+      modified_at: current.modifiedTime,
+    }]]);
+  }
+});
+Deno.test("Drive refresh cannot re-enable a file deselected during provider fetch", async () => {
+  for (const ids of [[], ["file_A"]]) {
+    const { client, writes } = driveStore(ids, [{
+      ...previous,
+      selected: false,
+    }]);
+    await assertRejects(
+      () => persistSelectedDriveChanges(client, connection, [current]),
+      GoogleSyncError,
+      "drive_selection_changed",
+    );
+    assertEquals(writes, []);
   }
 });

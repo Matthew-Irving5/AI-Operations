@@ -562,6 +562,67 @@ function failedDataset(reason: string): DatasetResult {
   return { state: "error", count: 0, reason };
 }
 
+export async function persistSelectedDriveChanges(
+  database: SupabaseClient,
+  connection: Pick<ConnectionRow, "id" | "user_id">,
+  files: Awaited<ReturnType<typeof fetchSelectedDriveFiles>>,
+) {
+  if (!files.length) return 0;
+  const active = await database.from("connections").select("configuration")
+    .eq("id", connection.id).eq("user_id", connection.user_id).eq(
+      "provider",
+      "google",
+    )
+    .eq("account_role", "personal_data_source").eq("status", "connected").eq(
+      "sync_enabled",
+      true,
+    ).maybeSingle();
+  const ids = active.data?.configuration?.selected_drive_file_ids;
+  if (
+    active.error || !Array.isArray(ids) || ids.length !== files.length ||
+    files.some((f) => !ids.includes(f.id))
+  ) {
+    throw new GoogleSyncError("drive_selection_changed");
+  }
+  const previous = await database.from("google_drive_files")
+    .select(
+      "drive_file_id,name,mime_type,modified_at,checksum,selected,deleted_at",
+    )
+    .eq("user_id", connection.user_id).eq("connection_id", connection.id)
+    .in("drive_file_id", files.map((f) => f.id));
+  if (previous.error || !previous.data) {
+    throw new GoogleSyncError("persistence_failed");
+  }
+  const changed = files.filter((file) => {
+    const old = previous.data.find((row) => row.drive_file_id === file.id);
+    if (!old) return true;
+    if (!old.selected) throw new GoogleSyncError("drive_selection_changed");
+    const sameTime = old.modified_at === file.modifiedTime ||
+      (old.modified_at !== null && file.modifiedTime !== null &&
+        Date.parse(old.modified_at) === Date.parse(file.modifiedTime));
+    return old.deleted_at !== null || old.name !== file.name ||
+      old.mime_type !== file.mimeType || old.checksum !== file.checksum ||
+      !sameTime;
+  });
+  if (!changed.length) return 0;
+  const rows = changed.map((file) => ({
+    user_id: connection.user_id,
+    connection_id: connection.id,
+    drive_file_id: file.id,
+    name: file.name,
+    mime_type: file.mimeType,
+    modified_at: file.modifiedTime,
+    checksum: file.checksum,
+    selected: true,
+    deleted_at: null,
+  }));
+  const stored = await database.from("google_drive_files").upsert(rows, {
+    onConflict: "connection_id,drive_file_id",
+  });
+  if (stored.error) throw new GoogleSyncError("persistence_failed");
+  return rows.length;
+}
+
 export async function runSelectedDriveSync(
   configuration: Record<string, unknown>,
   sync: () => Promise<DatasetResult>,
@@ -1046,22 +1107,11 @@ export async function syncGoogleConnection({
         true,
       );
       driveProviderComplete = true;
-      const rows = files.map((file) => ({
-        user_id: connection.user_id,
-        connection_id: connection.id,
-        drive_file_id: file.id,
-        name: file.name,
-        mime_type: file.mimeType,
-        modified_at: file.modifiedTime,
-        checksum: file.checksum,
-        selected: true,
-        deleted_at: null,
-      }));
-      const stored = await database.from("google_drive_files").upsert(rows, {
-        onConflict: "connection_id,drive_file_id",
-      });
-      if (stored.error) throw new GoogleSyncError("persistence_failed");
-      const count = rows.length;
+      const count = await persistSelectedDriveChanges(
+        database,
+        connection,
+        files,
+      );
       drivePersisted = count;
       await setFreshness(
         database,
