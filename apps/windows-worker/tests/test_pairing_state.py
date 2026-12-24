@@ -207,3 +207,44 @@ def test_idle_active_worker_wakes_for_heartbeat_before_poll_interval(
 
     assert heartbeats == 2
     assert sleeps == [60.0]
+
+def test_offline_outbox_survives_restart_until_acknowledged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = WorkerConfiguration(
+        endpoint=WorkerEndpoint("https://example.supabase.co/functions/v1"),
+        worker_secret="synthetic-secret",
+        device_id="device-1",
+        state_path=tmp_path / "state.sqlite",
+        key_path=tmp_path / "worker.key.dpapi",
+        manifest_public_key_b64="",
+        allowed_roots=(tmp_path,),
+        quarantine_root=tmp_path / "quarantine",
+    )
+    payload: dict[str, object] = {"deviceId": "device-1", "scanId": "scan-1", "inventory": []}
+    attempts: list[tuple[str, dict[str, object]]] = []
+
+    def post_while_offline(
+        client: ControlPlaneClient, path: str, body: dict[str, object],
+    ) -> dict[str, object]:
+        attempts.append((path, body))
+        raise OSError("offline")
+
+    def post_after_reconnect(
+        client: ControlPlaneClient, path: str, body: dict[str, object],
+    ) -> dict[str, object]:
+        attempts.append((path, body))
+        return {"accepted": True}
+
+    monkeypatch.setattr(ControlPlaneClient, "post", post_while_offline)
+    before_restart = ControlPlaneClient(config)
+    before_restart.state.queue_result(payload)
+    before_restart.send_queued_results()
+    assert [body for _, body in before_restart.state.pending_results()] == [payload]
+
+    monkeypatch.setattr(ControlPlaneClient, "post", post_after_reconnect)
+    after_restart = ControlPlaneClient(config)
+    after_restart.send_queued_results()
+    after_restart.send_queued_results()
+    assert after_restart.state.pending_results() == []
+    assert attempts == [("/worker-submit-result", payload), ("/worker-submit-result", payload)]
