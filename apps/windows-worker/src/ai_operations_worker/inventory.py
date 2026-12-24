@@ -17,6 +17,18 @@ EXCLUDED_NAMES = frozenset({
 EXCLUDED_MARKERS = ("brightsg", "password", "credential", "browser", "secret")
 
 @dataclass(frozen=True)
+class ScanExclusions:
+    names: frozenset[str] = frozenset()
+    markers: tuple[str, ...] = ()
+    suffixes: frozenset[str] = frozenset()
+    prefixes: tuple[str, ...] = ()
+
+
+MANDATORY_EXCLUSIONS = ScanExclusions(
+    EXCLUDED_NAMES, EXCLUDED_MARKERS, frozenset({".pem", ".key", ".pfx", ".p12"}), (".env.",),
+)
+
+@dataclass(frozen=True)
 class InventoryItem:
     path_token: str
     filename: str
@@ -24,14 +36,19 @@ class InventoryItem:
     sha256: str | None
     modified_at: str
 
-def is_excluded(path: Path) -> bool:
+def is_excluded(path: Path, exclusions: ScanExclusions = MANDATORY_EXCLUSIONS) -> bool:
     parts = {part.lower() for part in path.parts}
     rendered = str(path).lower()
+    # Caller-supplied policy may only add exclusions, never remove mandatory ones.
     return (
-        bool(parts & EXCLUDED_NAMES)
-        or any(part.startswith(".env.") for part in parts)
-        or path.suffix.lower() in {".pem", ".key", ".pfx", ".p12"}
-        or any(marker in rendered for marker in EXCLUDED_MARKERS)
+        bool(parts & {name.lower() for name in (*MANDATORY_EXCLUSIONS.names, *exclusions.names)})
+        or any(part.startswith(prefix.lower()) for part in parts
+               for prefix in (*MANDATORY_EXCLUSIONS.prefixes, *exclusions.prefixes))
+        or path.suffix.lower() in {
+            suffix.lower() for suffix in (*MANDATORY_EXCLUSIONS.suffixes, *exclusions.suffixes)
+        }
+        or any(marker.lower() in rendered
+               for marker in (*MANDATORY_EXCLUSIONS.markers, *exclusions.markers))
     )
 
 
@@ -63,11 +80,14 @@ def validate_scan_roots(
         raise ValueError("scan_root_excluded_or_reparse")
     return resolved
 
-def collect(roots: tuple[Path, ...], hash_max_bytes: int = 10_000_000) -> list[InventoryItem]:
+def collect(
+    roots: tuple[Path, ...], hash_max_bytes: int = 10_000_000,
+    exclusions: ScanExclusions = MANDATORY_EXCLUSIONS,
+) -> list[InventoryItem]:
     items: list[InventoryItem] = []
     seen: set[Path] = set()
     for root in roots:
-        if is_excluded(root) or has_reparse_component(root):
+        if is_excluded(root, exclusions) or has_reparse_component(root):
             raise ValueError("scan_root_excluded_or_reparse")
         resolved = root.resolve()
         pending = [resolved]
@@ -76,7 +96,7 @@ def collect(roots: tuple[Path, ...], hash_max_bytes: int = 10_000_000) -> list[I
             if has_reparse_component(directory) or not directory.resolve().is_relative_to(resolved):
                 continue
             for path in directory.iterdir():
-                if path in seen or is_excluded(path):
+                if path in seen or is_excluded(path, exclusions):
                     continue
                 seen.add(path)
                 info = path.lstat()

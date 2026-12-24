@@ -4,7 +4,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from ai_operations_worker.inventory import collect, is_reparse_point, validate_scan_roots
+from ai_operations_worker.inventory import (
+    ScanExclusions,
+    collect,
+    is_reparse_point,
+    validate_scan_roots,
+)
 
 
 def test_scan_roots_are_confined_to_approved_directory(tmp_path: Path) -> None:
@@ -47,3 +52,13 @@ def test_inventory_skips_junctions_and_sensitive_paths(tmp_path: Path, monkeypat
         validate_scan_roots((junction,), (root,))
     with pytest.raises(ValueError, match="scan_root_excluded_or_reparse"):
         validate_scan_roots((root / "Windows",), (root,))
+
+
+def test_requested_exclusions_cannot_remove_mandatory_policy(tmp_path: Path) -> None:
+    for name in ("keep.txt", "private.pem", ".env.local", "extra.txt"):
+        (tmp_path / name).write_text("synthetic")
+    assert {item.filename for item in collect((tmp_path,), exclusions=ScanExclusions())} == {
+        "keep.txt", "extra.txt",
+    }
+    policy = ScanExclusions(names=frozenset({"EXTRA.TXT"}))
+    assert [item.filename for item in collect((tmp_path,), exclusions=policy)] == ["keep.txt"]

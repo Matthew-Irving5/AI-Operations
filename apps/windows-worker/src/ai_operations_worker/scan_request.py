@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
+from .inventory import MANDATORY_EXCLUSIONS, ScanExclusions
 from .protocol import INVENTORY_CAPABILITY, WORKER_VERSION
 
 ScanScope = Literal["lightweight", "deep"]
@@ -18,6 +19,7 @@ class ScanRequest:
     protocol_version: str
     scope: ScanScope
     roots: tuple[Path, ...]
+    exclusions: ScanExclusions = MANDATORY_EXCLUSIONS
     run_id: str | None = None
     correlation_id: str | None = None
 
@@ -62,4 +64,4 @@ def parse_scan_request(
         except (ValueError, TypeError, AttributeError) as error:
             raise ValueError("scan_context_invalid") from error
     return ScanRequest(scan_id, device_id, WORKER_VERSION, scope, tuple(Path(root) for root in roots),
-                       run_id, correlation_id)
+                       run_id=run_id, correlation_id=correlation_id)

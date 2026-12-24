@@ -120,7 +120,7 @@ class ControlPlaneClient:
             inventory = [
                 {"pathToken": item.path_token, "filename": item.filename, "sizeBytes": item.size_bytes,
                  "sha256": item.sha256, "modifiedAt": item.modified_at}
-                for item in collect(scan_roots)
+                for item in collect(scan_roots, exclusions=request.exclusions)
             ]
             envelope = sign_scan_result(create_or_load_private_key(self.config.key_path), request.device_id, request.scan_id, inventory)
             try:

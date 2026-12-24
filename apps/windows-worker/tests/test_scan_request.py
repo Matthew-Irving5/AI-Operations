@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from ai_operations_worker.client import ControlPlaneClient
+from ai_operations_worker.inventory import MANDATORY_EXCLUSIONS
 from ai_operations_worker.protocol import INVENTORY_CAPABILITY, WORKER_VERSION
 from ai_operations_worker.scan_request import parse_scan_request
 
@@ -19,6 +20,7 @@ def test_scan_request_binds_local_identity_version_and_scope(tmp_path: Path) -> 
     assert request.protocol_version == WORKER_VERSION
     assert request.scope == "lightweight"
     assert request.roots == (tmp_path,)
+    assert request.exclusions == MANDATORY_EXCLUSIONS
 
 
 def test_scan_request_rejects_unsupported_capability_and_scope(tmp_path: Path) -> None:
