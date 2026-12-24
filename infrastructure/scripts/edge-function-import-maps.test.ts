@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, extname, join, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { localFunctionDirectories } from './edge-function-inventory.js';
+import { localSupabaseWorkspaceFiles } from './qa-workspace-dependencies.js';
 
 const functionsRoot = 'supabase/functions';
 const supabaseRoot = 'supabase';
@@ -64,6 +65,8 @@ function resolveImportMapTarget(importMap: string, specifier: string): string | 
 
 test('every Edge Function deployment import graph has its own resolved alias map', () => {
   const maps = configuredImportMaps();
+  const stagedFiles = new Set(localSupabaseWorkspaceFiles.map((file) => resolve(file)));
+  const missingStagedFiles = new Set<string>();
   for (const functionName of localFunctionDirectories(functionsRoot)) {
     const configuredMap = maps.get(functionName);
     const defaultMap = resolve(functionsRoot, functionName, 'deno.json');
@@ -76,6 +79,8 @@ test('every Edge Function deployment import graph has its own resolved alias map
       const sourcePath = pending.pop();
       if (!sourcePath || visited.has(sourcePath)) continue;
       visited.add(sourcePath);
+      if (sourcePath.startsWith(resolve('packages') + sep) && !stagedFiles.has(sourcePath))
+        missingStagedFiles.add(`${functionName}: ${relative(process.cwd(), sourcePath)}`);
 
       for (const specifier of importsFrom(sourcePath)) {
         if (specifier.startsWith('@ai-operations/')) {
@@ -96,4 +101,9 @@ test('every Edge Function deployment import graph has its own resolved alias map
       }
     }
   }
+  assert.deepEqual(
+    [...missingStagedFiles].sort(),
+    [],
+    'Edge imports missing from isolated Supabase workspace',
+  );
 });
