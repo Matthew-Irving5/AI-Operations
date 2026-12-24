@@ -618,9 +618,19 @@ function runBoundary(plan: ImpactPlan): CheckResult[] {
   return runChecks(checks);
 }
 
+export function verificationLane(value: string | undefined): 'all' | 'core' | 'boundary' | 'pr' {
+  if (value === undefined) return 'all';
+  if (value === 'all' || value === 'core' || value === 'boundary' || value === 'pr') return value;
+  throw new Error('Unsupported verification lane. Use all, core, boundary or pr.');
+}
+
 function argValue(name: string): string | undefined {
   const index = process.argv.indexOf(name);
-  if (index >= 0) return process.argv[index + 1];
+  if (index >= 0) {
+    const value = process.argv[index + 1];
+    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${name}.`);
+    return value;
+  }
   const inline = process.argv.find((value) => value.startsWith(`${name}=`));
   return inline?.slice(name.length + 1);
 }
@@ -629,7 +639,7 @@ function main(): void {
   const base =
     argValue('--base') ??
     (process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main');
-  const lane = argValue('--lane') ?? 'all';
+  const lane = verificationLane(argValue('--lane'));
   const plan = buildImpactPlan(changedFiles(base));
   process.stdout.write(
     `Impact plan: ${plan.profiles.join(', ')}\nChanged files: ${plan.files.length}\n`,

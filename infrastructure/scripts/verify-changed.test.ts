@@ -9,6 +9,7 @@ import {
   runChecks,
   shellSafeArguments,
   webTestArgs,
+  verificationLane,
 } from './verify-changed';
 
 test('isolated Picker token tests select only their Vitest files without browser or service setup', () => {
@@ -267,4 +268,12 @@ test('full local and scheduled Edge runs select the provider submission suite on
   assert.ok(workflow.includes("-name '*.test.ts' -o -name '*_test.ts'"));
   assert.ok(workflow.includes("! -path 'supabase/functions/_shared/*'"));
   assert.ok(workflow.includes('deno test --config supabase/functions/deno.json "${suites[@]}"'));
+});
+
+test('verification lanes reject unknown values instead of passing without checks', () => {
+  for (const lane of ['all', 'core', 'boundary', 'pr']) assert.equal(verificationLane(lane), lane);
+  assert.equal(verificationLane(undefined), 'all');
+  for (const lane of ['', 'unknown', 'PR']) {
+    assert.throws(() => verificationLane(lane), /Unsupported verification lane/);
+  }
 });
