@@ -304,3 +304,46 @@ Deno.test("job worker preserves the lease when queue completion fails", async ()
   assertEquals(response.status, 502);
   assertEquals(await body(response), { code: "queue_completion_failed" });
 });
+
+Deno.test("job worker retries a timed-out executor and completes the recovered claim", async () => {
+  const attempts: string[] = [];
+  const deps = dependencies({
+    execute: (requestedRunId) => {
+      attempts.push(requestedRunId);
+      if (attempts.length === 1) {
+        return Promise.reject(
+          new Error("timeout with sensitive provider detail"),
+        );
+      }
+      return Promise.resolve({
+        data: { runId: requestedRunId, outcome: "succeeded", reportId },
+        error: false,
+      });
+    },
+  });
+
+  const failed = await deps.handler(
+    request({ workerId: "worker-retry", runId }),
+  );
+  assertEquals(await body(failed), {
+    code: "executor_unavailable_or_invalid_response",
+    outcome: "retryable_failure",
+  });
+  assertEquals(failed.status, 200);
+
+  const recovered = await deps.handler(
+    request({ workerId: "worker-retry", runId }),
+  );
+  assertEquals(recovered.status, 200);
+  assertEquals(await body(recovered), { job: { id: jobId, runId }, reportId });
+  assertEquals(attempts, [runId, runId]);
+  assertEquals(deps.completions, [
+    {
+      jobId,
+      workerId: "worker-retry",
+      outcome: "retryable_failure",
+      errorCode: "executor_unavailable_or_invalid_response",
+    },
+    { jobId, workerId: "worker-retry", outcome: "succeeded", errorCode: null },
+  ]);
+});
