@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateTrainingAdherence, evaluateTrainingSourceFreshness, normalizeTrainingObservation } from './health-adherence';
+import { calculateTrainingAdherence, calculateWeeklyTrainingTrend, evaluateTrainingSourceFreshness, normalizeTrainingObservation } from './health-adherence';
 
 const sample = {
   id: '00000000-0000-4000-8000-000000000126',
@@ -28,6 +28,17 @@ describe('training observation normalization', () => {
       { ...sample, value: -1 },
     ]) expect(() => normalizeTrainingObservation(invalid)).toThrow();
   });
+});
+
+it('compares bounded weeks only when both have comparable observations', () => {
+  const previous = { ...sample, id: '00000000-0000-4000-8000-000000000127', observedAt: '2026-06-24T09:00:00Z' };
+  const now = '2026-07-02T09:00:00Z';
+  expect(calculateWeeklyTrainingTrend('manual', 'workout_duration', [sample, previous], now))
+    .toMatchObject({ currentTotal: 30, previousTotal: 30, change: 0, currentIds: [sample.id], previousIds: [previous.id] });
+  expect(calculateWeeklyTrainingTrend('manual', 'workout_duration', [sample], now))
+    .toMatchObject({ previousTotal: null, change: null });
+  expect(() => calculateWeeklyTrainingTrend('manual', 'workout_duration', [sample, sample], now))
+    .toThrow('duplicate_training_observation');
 });
 
 it('distinguishes stale, fresh and unavailable source observations', () => {

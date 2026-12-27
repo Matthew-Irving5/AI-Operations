@@ -85,3 +85,41 @@ export function evaluateTrainingSourceFreshness(
     lastObservedAt: latest.observedAt, evidenceId: latest.id,
   });
 }
+
+/** Compare adjacent seven-day windows for one source and one measurement. */
+export function calculateWeeklyTrainingTrend(
+  source: string, metric: 'training_load' | 'running_distance' | 'workout_duration',
+  inputs: readonly unknown[], asOf: string,
+) {
+  const name = z.string().trim().min(1).parse(source);
+  const end = Date.parse(z.string().datetime({ offset: true }).parse(asOf));
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const seen = new Set<string>();
+  let previous = 0;
+  let current = 0;
+  const previousIds: string[] = [];
+  const currentIds: string[] = [];
+  for (const input of inputs) {
+    const entry = normalizeTrainingObservation(input);
+    if (seen.has(entry.id)) throw new Error('duplicate_training_observation');
+    seen.add(entry.id);
+    if (entry.source !== name || entry.metric !== metric) continue;
+    const time = Date.parse(entry.observedAt);
+    if (time > end || time <= end - 2 * week) continue;
+    if (time > end - week) {
+      current += entry.value;
+      currentIds.push(entry.id);
+    } else {
+      previous += entry.value;
+      previousIds.push(entry.id);
+    }
+  }
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) throw new Error('training_trend_overflow');
+  const currentTotal = currentIds.length ? current : null;
+  const previousTotal = previousIds.length ? previous : null;
+  return Object.freeze({
+    source: name, metric, currentTotal, previousTotal,
+    change: currentTotal === null || previousTotal === null ? null : currentTotal - previousTotal,
+    currentIds: Object.freeze(currentIds.sort()), previousIds: Object.freeze(previousIds.sort()),
+  });
+}
