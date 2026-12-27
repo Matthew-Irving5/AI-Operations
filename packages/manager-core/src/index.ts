@@ -9,6 +9,7 @@ export * from './handoff-persistence';
 export * from './career-radar-persistence';
 export * from './health-adherence';
 export * from './health-insights';
+export * from './digital-estate-findings';
 
 export type { ActionProposal, ManagerCode } from '@ai-operations/contracts';
 
