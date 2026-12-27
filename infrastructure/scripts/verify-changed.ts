@@ -583,6 +583,17 @@ export function edgeTestArgs(files: string[], ci = Boolean(process.env.CI)): str
   return ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE', ...tests];
 }
 
+export function sqlTestArgs(files: string[], ci = Boolean(process.env.CI)): string[] | null {
+  if (
+    ci ||
+    !files.length ||
+    !files.every((file) => /^supabase\/tests\/[^/]+\.sql$/.test(file) && existsSync(file))
+  ) {
+    return null;
+  }
+  return ['pnpm', 'exec', 'supabase', 'test', 'db', '--local', ...[...new Set(files)].sort()];
+}
+
 export function workerTestArgs(files: string[]): string[] {
   const prefix = 'apps/windows-worker/';
   const focused =
@@ -622,9 +633,13 @@ export function buildBoundaryChecks(plan: ImpactPlan): CheckTask[] {
       command: 'corepack pnpm exec supabase status (start if needed)',
       execute: ensureSupabase,
     });
-    add('Database/backfill tests', 'corepack', ['pnpm', 'test:db'], undefined, [
-      'Local Supabase readiness',
-    ]);
+    add(
+      'Database/backfill tests',
+      'corepack',
+      sqlTestArgs(plan.files) ?? ['pnpm', 'test:db'],
+      undefined,
+      ['Local Supabase readiness'],
+    );
   }
   if (plan.edge) {
     const indexes = localFunctionDirectories().map((name) =>

@@ -14,7 +14,36 @@ import {
   explainChecks,
   ticketTestFiles,
   workerTestArgs,
+  sqlTestArgs,
 } from './verify-changed';
+
+test('isolated SQL test changes target pgTAP locally and preserve full CI and migration proof', () => {
+  const first = 'supabase/tests/finance_account_boundary.sql';
+  const second = 'supabase/tests/finance_transaction_provenance.sql';
+  assert.deepEqual(sqlTestArgs([second, first, first], false), [
+    'pnpm',
+    'exec',
+    'supabase',
+    'test',
+    'db',
+    '--local',
+    first,
+    second,
+  ]);
+  assert.equal(sqlTestArgs([first], true), null);
+  for (const extra of [
+    'supabase/migrations/example.sql',
+    'supabase/fixtures/local_application_role_acl_baseline.sql',
+    'supabase/tests/missing.sql',
+  ]) {
+    assert.equal(sqlTestArgs([first, extra], false), null);
+  }
+  assert.ok(
+    selectedChecks(buildImpactPlan([first]), 'boundary').some(
+      ({ command }) => command.includes('supabase test db') || command.includes('test:db'),
+    ),
+  );
+});
 
 test('isolated Windows worker test changes target pytest files locally', () => {
   const first = 'apps/windows-worker/tests/test_config.py';
