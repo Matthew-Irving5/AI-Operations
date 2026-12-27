@@ -569,6 +569,9 @@ Deno.serve(async (request) => {
         readiness: close.readiness,
         reconciled: close.reconciled,
         blockers: close.blockers,
+        closingDifference: close.closingDifferenceMinor === null
+          ? null
+          : minorUnitsToString(close.closingDifferenceMinor),
         calculatedClosingBalance: close.calculatedClosingMinor === null
           ? null
           : minorUnitsToString(close.calculatedClosingMinor),
