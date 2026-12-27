@@ -14,6 +14,13 @@ import {
   explainChecks,
 } from './verify-changed';
 
+test('database fixtures select database verification', () => {
+  const plan = buildImpactPlan(['supabase/fixtures/local_application_role_acl_baseline.sql']);
+  assert.deepEqual(plan.unclassifiedFiles, []);
+  assert.equal(plan.db, true);
+  assert.ok(selectedChecks(plan, 'boundary').some((check) => check.name.includes('Database')));
+});
+
 test('unclassified paths block every verification lane, including mixed changes', () => {
   const plan = buildImpactPlan([
     'apps/web/app/page.tsx',

@@ -198,6 +198,7 @@ export function buildImpactPlan(files: string[]): ImpactPlan {
         'supabase/functions/',
         'supabase/migrations/',
         'supabase/tests/',
+        'supabase/fixtures/',
         'infrastructure/scripts/',
         'docs/',
         '.github/workflows/',
@@ -243,6 +244,7 @@ export function buildImpactPlan(files: string[]): ImpactPlan {
     (file) =>
       file.startsWith('supabase/migrations/') ||
       file.startsWith('supabase/tests/') ||
+      file.startsWith('supabase/fixtures/') ||
       file.startsWith('packages/db/'),
   );
   const edge = normalized.some(
