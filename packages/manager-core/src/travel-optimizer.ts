@@ -1,4 +1,5 @@
 import type { TravelConstraint, TravelSegment } from '@ai-operations/contracts';
+export { evaluateTravelTimeConstraints } from './travel-time-constraints';
 
 /** Evaluate ordered segment instants and explicit minimum-transfer constraints. */
 export function evaluateTravelTransfers(
