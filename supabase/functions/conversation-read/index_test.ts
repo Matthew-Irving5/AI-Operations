@@ -1,0 +1,137 @@
+import { strict as assert } from "node:assert";
+import { createClient } from "npm:@supabase/supabase-js@2.57.0";
+import { readPage } from "./read.ts";
+
+const id = (n: number) =>
+  "11111111-1111-4111-8111-" + String(n).padStart(12, "0");
+const owner = id(500);
+const chat = {
+  id: id(400),
+  user_id: owner,
+  status: "open",
+  subject: "Example",
+  current_manager_code: "personal",
+  last_message_at: null,
+  execution_state_summary: {
+    state: null,
+    activeRunId: null,
+    updatedAt: null,
+    trace: "private",
+  },
+};
+const client = (fetchPage: (url: URL) => unknown) =>
+  createClient("https://fixture.invalid", "fixture", {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      fetch: (input) =>
+        Promise.resolve(Response.json(fetchPage(new URL(String(input))))),
+    },
+  });
+
+Deno.test("100 tied timeline rows survive a newer append between pages", async () => {
+  const records = Array.from({ length: 100 }, (_, i) => ({
+    id: id(100 - i),
+    conversation_id: chat.id,
+    created_at: "2026-12-01T12:00:00.123456+00:00",
+    body_text: "Synthetic",
+    sender_kind: "user",
+    channel: "web_chat",
+    semantic_type: "request",
+    processing_status: "received",
+  }));
+  const db = client((url) => {
+    const params = url.searchParams;
+    assert.equal(params.get("user_id"), "eq." + owner);
+    if (url.pathname.endsWith("/conversations")) {
+      assert.equal(params.get("id"), "eq." + chat.id);
+      return [chat];
+    }
+    assert.equal(params.get("conversation_id"), "eq." + chat.id);
+    assert.equal(params.get("order"), "created_at.desc,id.desc");
+    assert.equal(params.get("limit"), "14");
+    const predicate = params.get("or");
+    const previous = predicate?.match(/id\.lt\.([a-f0-9-]+)/)?.[1];
+    if (predicate) {
+      assert.equal(
+        predicate,
+        "(created_at.lt.2026-12-01T12:00:00.123456+00:00,and(created_at.eq.2026-12-01T12:00:00.123456+00:00,id.lt." +
+          previous + "))",
+      );
+    }
+    return records.filter((row) => !previous || row.id < previous).slice(0, 14);
+  });
+  const seen: string[] = [];
+  let cursor;
+  for (let i = 0; i < 8; i++) {
+    const response = await readPage(db, owner, {
+      operation: "timeline",
+      conversationId: chat.id,
+      limit: 13,
+      cursor,
+    });
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    assert.equal("trace" in page.conversation.execution_state_summary, false);
+    for (const item of page.items) seen.push(item.id);
+    cursor = page.nextCursor;
+    if (i === 0) {
+      records.unshift({
+        ...records[0]!,
+        id: id(101),
+        created_at: "2026-12-02T00:00:00Z",
+      });
+    }
+  }
+  assert.equal(cursor, null);
+  assert.deepEqual(seen, Array.from({ length: 100 }, (_, i) => id(100 - i)));
+});
+
+Deno.test("null last-message cursors continue by ID and retain owner scope", async () => {
+  const db = client((url) => {
+    assert.equal(url.searchParams.get("user_id"), "eq." + owner);
+    assert.equal(
+      url.searchParams.get("order"),
+      "last_message_at.desc.nullslast,id.desc",
+    );
+    assert.equal(url.searchParams.get("last_message_at"), "is.null");
+    assert.equal(url.searchParams.get("id"), "lt." + id(402));
+    return [{ ...chat, id: id(401) }, chat];
+  });
+  const page = await (await readPage(db, owner, {
+    operation: "list",
+    limit: 1,
+    cursor: { at: null, id: id(402) },
+  })).json();
+  assert.deepEqual(page.nextCursor, { at: null, id: id(401) });
+  assert.equal(page.items.length, 1);
+});
+
+Deno.test("invalid filters and an inaccessible conversation never fetch messages", async () => {
+  let calls = 0;
+  const db = client((url) => {
+    calls++;
+    assert.ok(url.pathname.endsWith("/conversations"));
+    return [];
+  });
+  for (
+    const body of [{ operation: "list", userId: owner }, {
+      operation: "list",
+      cursor: { at: "bad,id.gt.1", id: id(4) },
+    }, { operation: "list", limit: 101 }]
+  ) {
+    assert.equal((await readPage(db, owner, body)).status, 400);
+  }
+  assert.equal(calls, 0);
+  assert.equal(
+    (await readPage(db, owner, {
+      operation: "timeline",
+      conversationId: chat.id,
+    })).status,
+    404,
+  );
+  assert.equal(calls, 1);
+});
