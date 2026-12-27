@@ -250,8 +250,12 @@ export function buildImpactPlan(files: string[], requestedWebTests: string[] = [
   const sharedContracts = normalized.some(
     (file) => file.startsWith('packages/contracts/src/') && !file.endsWith('.test.ts'),
   );
+  const sharedObservability = normalized.some(
+    (file) => file.startsWith('packages/observability/src/') && !file.endsWith('.test.ts'),
+  );
   const edge =
     sharedContracts ||
+    sharedObservability ||
     normalized.some(
       (file) => file.startsWith('supabase/functions/') || file === 'supabase/config.toml',
     );
