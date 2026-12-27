@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 import type { TravelQuote } from '@ai-operations/contracts';
-import { totalVerifiedTravelCost } from './travel-cost';
+import {
+  requiredItineraryCostLines,
+  totalRequiredTravelCost,
+  totalVerifiedTravelCost,
+} from './travel-cost';
 
 const time = '2026-12-01T12:00:00Z';
 const quote: TravelQuote = {
@@ -61,4 +65,61 @@ it('preserves unknown unavoidable costs and rejects mixed currency and overflow'
   expect(() =>
     totalVerifiedTravelCost('GBP', [{ id: 'fare', quantity: Number.MAX_SAFE_INTEGER, quote }]),
   ).toThrow('travel_cost_out_of_range');
+});
+
+it('requires a quote for every required cost line before declaring a total', () => {
+  const required = [
+    { id: 'fare', quantity: 2 },
+    { id: 'fuel', quantity: 1 },
+  ];
+  expect(totalRequiredTravelCost('GBP', required, [{ id: 'fare', quote }])).toEqual({
+    totalMinor: null,
+    unknownCostIds: ['fuel'],
+  });
+  expect(
+    totalRequiredTravelCost('GBP', required, [
+      { id: 'fuel', quote },
+      { id: 'fare', quote },
+    ]),
+  ).toEqual({ totalMinor: 375, unknownCostIds: [] });
+  expect(() => totalRequiredTravelCost('GBP', required, [{ id: 'extra', quote }])).toThrow(
+    'travel_cost_id_unexpected',
+  );
+  expect(() =>
+    totalRequiredTravelCost('GBP', required, [
+      { id: 'fare', quote },
+      { id: 'fare', quote },
+    ]),
+  ).toThrow('travel_cost_id_invalid');
+});
+
+it('derives unavoidable lines for each transport and group component', () => {
+  const segment = {
+    id: 'flight',
+    tripId: 'trip',
+    tripRevision: 1,
+    mode: 'flight' as const,
+    origin: 'A',
+    destination: 'B',
+    departureAt: '2026-12-01T12:00:00Z',
+    arrivalAt: '2026-12-01T13:00:00Z',
+  };
+  const required = requiredItineraryCostLines({
+    segments: [segment, { ...segment, id: 'car', mode: 'road' }],
+    lodgingIds: ['stay'],
+    transferIds: ['airport'],
+    travellerCount: 3,
+    vehicleCounts: { car: 1 },
+  });
+  expect(required).toEqual([
+    { id: 'fare:flight', quantity: 3 },
+    { id: 'rental:car', quantity: 1 },
+    { id: 'fuel:car', quantity: 1 },
+    { id: 'young_driver:car', quantity: 1 },
+    { id: 'lodging:stay', quantity: 1 },
+    { id: 'transfer:airport', quantity: 1 },
+  ]);
+  expect(
+    totalRequiredTravelCost('GBP', required, [{ id: 'fare:flight', quote }]).unknownCostIds,
+  ).toEqual(['rental:car', 'fuel:car', 'young_driver:car', 'lodging:stay', 'transfer:airport']);
 });
