@@ -354,3 +354,4 @@ export * from './travel-optimizer';
 export * from './digital-estate-storage';
 
 export * from './travel-cost';
+export * from './travel-lodging-feasibility';
