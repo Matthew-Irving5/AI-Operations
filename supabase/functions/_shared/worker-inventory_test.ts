@@ -24,6 +24,9 @@ Deno.test("inventory rejects file contents and invalid timestamps or hashes", ()
       { ...item, modifiedAt: "2026-12-01T12:00:00" },
       { ...item, sha256: "invalid" },
       { ...item, filename: "../example.txt" },
+      { ...item, filename: "C:private.txt" },
+      { ...item, filename: "private\u0000.txt" },
+      { ...item, filename: ".." },
     ]
   ) {
     if (workerInventorySchema.safeParse([entry]).success) {
