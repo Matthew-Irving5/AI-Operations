@@ -10,7 +10,16 @@ type Params = {
   p_correlation_id: string;
 };
 
+const status = z.enum(["open", "closed", "archived"]);
+type Status = z.infer<typeof status>;
 type Dependencies = {
+  canTransition: (from: Status, to: Status) => boolean;
+  transition: (
+    owner: string,
+    id: string,
+    from: Status,
+    to: Status,
+  ) => Promise<{ data: unknown; error: unknown }>;
   lookup: UserLookup;
   allowed: (jwt: string) => Promise<boolean>;
   semantic: z.ZodType<string>;
@@ -25,7 +34,10 @@ type Dependencies = {
       semantic_type: string;
     };
   }) => Promise<{ data: unknown; error: { code: string } | null }>;
-  quota: (id: string, operation: "create" | "append") => Promise<boolean>;
+  quota: (
+    id: string,
+    operation: "create" | "append" | "transition",
+  ) => Promise<boolean>;
   manager: z.ZodType<string>;
   create: (
     args: Params,
@@ -65,10 +77,36 @@ export async function handle(request: Request, deps: Dependencies) {
           body.trim().length > 0 && !body.includes("\0") && body.isWellFormed()
         ),
       }),
+      z.strictObject({
+        operation: z.literal("transition"),
+        conversationId: z.uuid(),
+        from: status,
+        to: status,
+      }),
     ]).safeParse(await request.json().catch(() => null));
     if (!input.success) return failure("invalid_conversation_input", 400);
     if (!await deps.quota(user.id, input.data.operation)) {
       return failure("rate_limited", 429);
+    }
+    if (input.data.operation === "transition") {
+      const { conversationId, from, to } = input.data;
+      if (!deps.canTransition(from, to)) {
+        return failure("transition_forbidden", 409);
+      }
+      const { data, error } = await deps.transition(
+        user.id,
+        conversationId,
+        from,
+        to,
+      );
+      if (error) return failure("conversation_unavailable", 502);
+      if (!data) return failure("conversation_state_conflict", 409);
+      const row = z.strictObject({
+        id: z.literal(conversationId),
+        status: z.literal(to),
+      }).safeParse(data);
+      if (!row.success) return failure("conversation_unavailable", 502);
+      return Response.json({ conversationId, status: to });
     }
     if (input.data.operation === "append") {
       const message = input.data;

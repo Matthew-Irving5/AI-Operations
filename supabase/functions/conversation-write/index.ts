@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import {
+  canTransitionConversationStatus,
   conversationSchema,
   conversationSemanticTypeSchema,
 } from "../../../packages/contracts/src/conversations.ts";
@@ -14,6 +15,13 @@ const service = createClient(
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 Deno.serve((request) =>
   handle(request, {
+    canTransition: canTransitionConversationStatus,
+    transition: async (owner, id, from, to) =>
+      await service.from("conversations")
+        .update({ status: to, updated_at: new Date().toISOString() })
+        .eq("user_id", owner).eq("id", id).eq("status", from).select(
+          "id,status",
+        ).maybeSingle(),
     manager: conversationSchema.shape.originatingManagerCode,
     lookup: (jwt) => createClient(url, anon).auth.getUser(jwt),
     allowed: async (jwt) => {
