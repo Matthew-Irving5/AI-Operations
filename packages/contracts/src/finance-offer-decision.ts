@@ -16,7 +16,7 @@ const decisionInput = z.strictObject({
 export function decideFinanceOffer(input: unknown) {
   const parsed = decisionInput.parse(input);
   const offer = evaluateFinanceOffer(parsed.offer, parsed.asOf);
-  const accounts = evaluateAccountConstraints(parsed.accountConstraints);
+  const accounts = evaluateAccountConstraints(parsed.accountConstraints, parsed.asOf);
   const date = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(new Date(parsed.asOf));
