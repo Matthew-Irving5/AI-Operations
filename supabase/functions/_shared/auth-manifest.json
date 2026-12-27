@@ -50,6 +50,14 @@
       "rationale": "Approval decisions are user initiated and require AAL2."
     },
     {
+      "slug": "conversation-read",
+      "authMode": "user_jwt_aal2",
+      "verifyJwt": true,
+      "principal": "allowlisted user",
+      "identitySource": "validated Supabase Auth user, signed AAL2 claim and database allowlist",
+      "rationale": "Expose only the verified owner's conversations and compact timeline."
+    },
+    {
       "slug": "conversation-write",
       "authMode": "user_jwt_aal2",
       "verifyJwt": true,

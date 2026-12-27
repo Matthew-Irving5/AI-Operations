@@ -108,6 +108,11 @@ verify_jwt = true
 [functions.personal-profile]
   verify_jwt = false
 
+[functions.conversation-read]
+enabled = true
+verify_jwt = true
+import_map = "./functions/conversation-read/deno.json"
+
 [functions.conversation-write]
 enabled = true
 verify_jwt = true
