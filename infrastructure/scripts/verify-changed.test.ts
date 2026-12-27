@@ -12,6 +12,7 @@ import {
   verificationLane,
   selectedChecks,
   explainChecks,
+  ticketTestFiles,
 } from './verify-changed';
 
 test('database fixtures select database verification', () => {
@@ -19,6 +20,37 @@ test('database fixtures select database verification', () => {
   assert.deepEqual(plan.unclassifiedFiles, []);
   assert.equal(plan.db, true);
   assert.ok(selectedChecks(plan, 'boundary').some((check) => check.name.includes('Database')));
+});
+
+test('ticket web tests can be selected explicitly without bypassing other boundaries', () => {
+  const testFile = 'apps/web/lib/google-picker-token.test.ts';
+  const args = ticketTestFiles(['--test-file', testFile, `--test-file=${testFile}`, '--plan']);
+  const plan = buildImpactPlan(['apps/web/lib/google-picker-token.ts'], args);
+  assert.deepEqual(plan.webTestFiles, [testFile]);
+  assert.deepEqual(webTestArgs(plan), [
+    'pnpm',
+    '--filter',
+    '@ai-operations/web',
+    'exec',
+    'vitest',
+    'run',
+    'lib/google-picker-token.test.ts',
+  ]);
+  assert.ok(selectedChecks(plan, 'core').some(({ name }) => name === 'Web typecheck'));
+  assert.throws(() => buildImpactPlan(['apps/web/lib/auth.ts'], [testFile]), /non-security/);
+  assert.throws(
+    () => buildImpactPlan(['packages/contracts/src/index.ts'], [testFile]),
+    /non-security/,
+  );
+  assert.throws(
+    () => buildImpactPlan(['apps/web/lib/example.ts'], ['apps/web/../bad.test.ts']),
+    /Invalid ticket/,
+  );
+  assert.throws(
+    () => buildImpactPlan(['apps/web/lib/example.ts'], ['apps/web/missing.test.ts']),
+    /Invalid ticket/,
+  );
+  assert.throws(() => ticketTestFiles(['--test-file']), /Missing value/);
 });
 
 test('unclassified paths block every verification lane, including mixed changes', () => {
