@@ -7083,6 +7083,18 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      append_owned_web_message: {
+        Args: {
+          p_conversation_id: string;
+          p_deduplication_key: string;
+          p_message: Json;
+          p_user_id: string;
+        };
+        Returns: {
+          duplicate: boolean;
+          message_id: string;
+        }[];
+      };
       calculate_instrumented_ai_cost: {
         Args: {
           p_cache_write_tokens?: number;
