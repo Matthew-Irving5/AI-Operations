@@ -13,7 +13,19 @@ type Params = {
 type Dependencies = {
   lookup: UserLookup;
   allowed: (jwt: string) => Promise<boolean>;
-  quota: (id: string) => Promise<boolean>;
+  semantic: z.ZodType<string>;
+  append: (args: {
+    p_user_id: string;
+    p_conversation_id: string;
+    p_deduplication_key: string;
+    p_message: {
+      body_text: string;
+      body_sha256: string;
+      correlation_id: string;
+      semantic_type: string;
+    };
+  }) => Promise<{ data: unknown; error: { code: string } | null }>;
+  quota: (id: string, operation: "create" | "append") => Promise<boolean>;
   manager: z.ZodType<string>;
   create: (
     args: Params,
@@ -35,15 +47,65 @@ export async function handle(request: Request, deps: Dependencies) {
   if (!user) return failure("unauthorised", 401);
   try {
     if (!await deps.allowed(jwt)) return failure("forbidden", 403);
-    const input = z.strictObject({
-      operation: z.literal("create"),
-      originatingChannel: z.literal("web_chat"),
-      managerCode: deps.manager,
-      subject: z.string().trim().min(1).max(998),
-      correlationId: z.uuid(),
-    }).safeParse(await request.json().catch(() => null));
+    const input = z.discriminatedUnion("operation", [
+      z.strictObject({
+        operation: z.literal("create"),
+        originatingChannel: z.literal("web_chat"),
+        managerCode: deps.manager,
+        subject: z.string().trim().min(1).max(998),
+        correlationId: z.uuid(),
+      }),
+      z.strictObject({
+        operation: z.literal("append"),
+        conversationId: z.uuid(),
+        deduplicationKey: z.string().trim().min(8).max(255),
+        correlationId: z.uuid(),
+        semanticType: deps.semantic,
+        bodyText: z.string().refine((body) =>
+          body.trim().length > 0 && !body.includes("\0") && body.isWellFormed()
+        ),
+      }),
+    ]).safeParse(await request.json().catch(() => null));
     if (!input.success) return failure("invalid_conversation_input", 400);
-    if (!await deps.quota(user.id)) return failure("rate_limited", 429);
+    if (!await deps.quota(user.id, input.data.operation)) {
+      return failure("rate_limited", 429);
+    }
+    if (input.data.operation === "append") {
+      const message = input.data;
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(message.bodyText),
+      );
+      const { data, error } = await deps.append({
+        p_user_id: user.id,
+        p_conversation_id: message.conversationId,
+        p_deduplication_key: message.deduplicationKey,
+        p_message: {
+          body_text: message.bodyText,
+          body_sha256: Array.from(
+            new Uint8Array(digest),
+            (byte) => byte.toString(16).padStart(2, "0"),
+          ).join(""),
+          semantic_type: message.semanticType,
+          correlation_id: message.correlationId,
+        },
+      });
+      if (error?.code === "42501") return failure("forbidden", 403);
+      if (error?.code === "55000") return failure("conversation_not_open", 409);
+      if (error?.code === "23505") {
+        return failure("message_replay_conflict", 409);
+      }
+      if (error?.code === "22023") return failure("invalid_message_input", 400);
+      const row = z.strictObject({
+        message_id: z.uuid(),
+        duplicate: z.boolean(),
+      }).safeParse(data);
+      if (error || !row.success) return failure("message_unavailable", 502);
+      return Response.json({
+        messageId: row.data.message_id,
+        duplicate: row.data.duplicate,
+      });
+    }
     const { data, error } = await deps.create({
       p_user_id: user.id,
       p_originating_channel: input.data.originatingChannel,

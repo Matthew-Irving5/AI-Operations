@@ -24,6 +24,8 @@ const deps: Parameters<typeof handle>[1] = {
   lookup: () => Promise.resolve({ data: { user: { id: owner } }, error: null }),
   allowed: (jwt) => Promise.resolve(jwt === token()),
   manager: z.literal("finance"),
+  semantic: z.literal("request"),
+  append: () => Promise.reject(new Error("unexpected append")),
   quota: (id) => Promise.resolve(id === owner),
   create: () => Promise.reject(new Error("unexpected write")),
 };
@@ -127,5 +129,98 @@ Deno.test("RPC denial, conflict and malformed results fail closed", async () => 
       },
     );
     assert.equal(response.status, status);
+  }
+});
+
+const append = {
+  operation: "append",
+  conversationId,
+  correlationId,
+  deduplicationKey: "sample-key",
+  semanticType: "request",
+  bodyText: "abc",
+};
+Deno.test("append binds verified owner, hashes the exact body and preserves replay status", async () => {
+  for (const duplicate of [false, true]) {
+    const response = await handle(request(append), {
+      ...deps,
+      append: (args) => {
+        assert.deepEqual(args, {
+          p_user_id: owner,
+          p_conversation_id: conversationId,
+          p_deduplication_key: "sample-key",
+          p_message: {
+            body_text: "abc",
+            body_sha256:
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            semantic_type: "request",
+            correlation_id: correlationId,
+          },
+        });
+        return Promise.resolve({
+          data: { message_id: correlationId, duplicate },
+          error: null,
+        });
+      },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      messageId: correlationId,
+      duplicate,
+    });
+  }
+});
+
+Deno.test("append rejects identity, channel, reference and digest spoofing before writing", async () => {
+  for (
+    const patch of [
+      { channel: "gmail" },
+      { userId: owner },
+      { authority: "verified_user" },
+      { managerCode: "finance" },
+      { bodyReference: "external" },
+      { bodySha256: "fake" },
+      { semanticType: "bogus" },
+      { correlationId: "" },
+      { bodyText: "  " },
+      { bodyText: "\0" },
+      { deduplicationKey: "short" },
+    ]
+  ) {
+    assert.equal(
+      (await handle(request({ ...append, ...patch }), deps)).status,
+      400,
+    );
+  }
+  assert.equal(
+    (await handle(request({ ...append, channel: "gmail" }, ""), deps)).status,
+    401,
+  );
+  assert.equal(
+    (await handle(request(append), {
+      ...deps,
+      allowed: () => Promise.resolve(false),
+    })).status,
+    403,
+  );
+});
+
+Deno.test("append maps ownership, closed conversations, conflicts and invalid results", async () => {
+  for (
+    const [code, status, expected] of [
+      ["42501", 403, "forbidden"],
+      ["55000", 409, "conversation_not_open"],
+      ["23505", 409, "message_replay_conflict"],
+      ["22023", 400, "invalid_message_input"],
+      ["", 502, "message_unavailable"],
+    ] as const
+  ) {
+    const response = await handle(request(append), {
+      ...deps,
+      append: () =>
+        Promise.resolve({ data: {}, error: code ? { code } : null }),
+    });
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { code: expected });
   }
 });
