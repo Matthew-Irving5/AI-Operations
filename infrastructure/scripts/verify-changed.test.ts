@@ -45,6 +45,30 @@ test('isolated SQL test changes target pgTAP locally and preserve full CI and mi
   );
 });
 
+test('shared contract source changes select workspace and Edge consumers', () => {
+  const plan = buildImpactPlan(['packages/contracts/src/index.ts']);
+  assert.equal(plan.edge, true);
+  assert.deepEqual(plan.packages, [
+    'ai-runtime',
+    'contracts',
+    'manager-core',
+    'observability',
+    'test-fixtures',
+  ]);
+  const core = selectedChecks(plan, 'core');
+  const pr = selectedChecks(plan, 'pr');
+  for (const directory of ['ai-runtime', 'manager-core', 'observability', 'test-fixtures']) {
+    const filter = `@ai-operations/${directory} `;
+    assert.ok(
+      core.some(({ command }) => command.includes(filter) && command.endsWith('typecheck')),
+    );
+    assert.ok(pr.some(({ command }) => command.includes(filter) && command.endsWith('typecheck')));
+  }
+  assert.ok(pr.some(({ name }) => name === 'Edge import graph compatibility'));
+  assert.ok(selectedChecks(plan, 'boundary').some(({ name }) => name === 'Edge contract tests'));
+  assert.equal(buildImpactPlan(['packages/contracts/src/example.test.ts']).edge, false);
+});
+
 test('isolated Windows worker test changes target pytest files locally', () => {
   const first = 'apps/windows-worker/tests/test_config.py';
   const second = 'apps/windows-worker/tests/test_inventory.py';

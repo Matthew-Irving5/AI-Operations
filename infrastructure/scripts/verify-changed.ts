@@ -247,9 +247,14 @@ export function buildImpactPlan(files: string[], requestedWebTests: string[] = [
       file.startsWith('supabase/fixtures/') ||
       file.startsWith('packages/db/'),
   );
-  const edge = normalized.some(
-    (file) => file.startsWith('supabase/functions/') || file === 'supabase/config.toml',
+  const sharedContracts = normalized.some(
+    (file) => file.startsWith('packages/contracts/src/') && !file.endsWith('.test.ts'),
   );
+  const edge =
+    sharedContracts ||
+    normalized.some(
+      (file) => file.startsWith('supabase/functions/') || file === 'supabase/config.toml',
+    );
   const worker = normalized.some((file) => file.startsWith('apps/windows-worker/'));
   const workerPreview = normalized.some(
     (file) =>
@@ -294,6 +299,12 @@ export function buildImpactPlan(files: string[], requestedWebTests: string[] = [
     webTestFiles = [...new Set(tests)].sort();
   }
   const packageDirs = new Set<string>();
+  // These workspace packages and the Edge import map consume the shared contracts.
+  if (sharedContracts) {
+    for (const directory of ['ai-runtime', 'manager-core', 'observability', 'test-fixtures']) {
+      packageDirs.add(directory);
+    }
+  }
   for (const file of normalized) {
     const match = file.match(/^packages\/([^/]+)\//);
     if (match?.[1]) packageDirs.add(match[1]);
@@ -517,6 +528,13 @@ export function buildPrChecks(plan: ImpactPlan): CheckTask[] {
       '@ai-operations/contracts',
       'typecheck',
     ]);
+  }
+  if (plan.packages.includes('contracts') && plan.edge) {
+    for (const directory of ['ai-runtime', 'manager-core', 'observability', 'test-fixtures']) {
+      const name = packageName(directory);
+      if (!name) throw new Error(`Missing shared contract consumer package: ${directory}`);
+      add(`${name} contract consumer types`, 'corepack', ['pnpm', '--filter', name, 'typecheck']);
+    }
   }
 
   if (plan.files.some((file) => file.startsWith('packages/db/'))) {
