@@ -108,3 +108,55 @@ it('changes conversation ownership only when the destination manager accepts', a
   ).rejects.toThrow('conversation_handoff_transition_invalid');
   expect(store.resolveHandoff).toHaveBeenCalledTimes(1);
 });
+
+it('preserves the current owner for rejected and cancelled handoffs', async () => {
+  for (const [status, actorManagerCode, wrongActor] of [
+    ['rejected', 'travel', 'personal'],
+    ['cancelled', 'personal', 'travel'],
+  ] as const) {
+    const store = persistence();
+    await expect(
+      resolveConversationHandoff({
+        handoff,
+        status,
+        actorManagerCode: wrongActor,
+        persistence: store,
+      }),
+    ).rejects.toThrow(
+      `conversation_handoff_${status === 'rejected' ? 'rejector' : 'canceller'}_mismatch`,
+    );
+    expect(store.resolveHandoff).not.toHaveBeenCalled();
+    await expect(
+      resolveConversationHandoff({
+        handoff,
+        status,
+        actorManagerCode,
+        persistence: store,
+        now: () => '2026-10-21T12:01:00.000Z',
+      }),
+    ).resolves.toEqual({ conversationId: handoff.conversationId, currentManagerCode: 'personal' });
+    expect(store.resolveHandoff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status,
+        actorManagerCode,
+        correlationId: handoff.correlationId,
+      }),
+    );
+  }
+});
+
+it('authorizes a direct specialist handoff without a Planner hop', async () => {
+  const store = persistence();
+  const authorizer = { canTransferOwnership: vi.fn(() => Promise.resolve(true)) };
+  await requestConversationHandoff({
+    handoff: { ...handoff, fromManagerCode: 'travel', toManagerCode: 'personal' },
+    authorizer,
+    persistence: store,
+  });
+  expect(authorizer.canTransferOwnership).toHaveBeenCalledWith('travel', 'personal');
+  expect(store.createRequestedHandoff).toHaveBeenCalledWith(
+    expect.objectContaining({
+      event: expect.objectContaining({ actorManagerCode: 'travel' }),
+    }),
+  );
+});
