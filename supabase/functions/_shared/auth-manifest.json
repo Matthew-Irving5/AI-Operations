@@ -50,6 +50,14 @@
       "rationale": "Approval decisions are user initiated and require AAL2."
     },
     {
+      "slug": "conversation-write",
+      "authMode": "user_jwt_aal2",
+      "verifyJwt": true,
+      "principal": "allowlisted user",
+      "identitySource": "validated Supabase Auth user, signed AAL2 claim and database allowlist",
+      "rationale": "Only the verified owner may create web chat conversations."
+    },
+    {
       "slug": "device-register",
       "authMode": "user_jwt_mfa_gate",
       "verifyJwt": false,
