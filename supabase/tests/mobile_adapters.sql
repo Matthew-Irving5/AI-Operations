@@ -1,5 +1,5 @@
 begin;
-select plan(73);
+select plan(77);
 
 insert into public.apple_bridge_devices(id, user_id, label, token_hash, token_prefix)
 values ('00000000-0000-4000-8000-000000000301',
@@ -382,6 +382,17 @@ select is((select count(*) from public.health_samples s
   join public.mobile_ingestion_records r on r.id=h.raw_record_id
   where r.record_id='34000000-0000-4000-8000-000000000001'), 0::bigint,
   'Unsupported Health metric creates no canonical observation');
+
+select is(public.adapt_mobile_snapshot(null, '30000000-0000-4000-8000-000000000001')->>'code',
+  'device_token_unknown', 'Missing device token cannot adapt a snapshot');
+select is(public.promote_mobile_health_snapshot(null, '30000000-0000-4000-8000-000000000001')->>'code',
+  'snapshot_unknown', 'Missing device token cannot promote a snapshot');
+update public.apple_bridge_devices set revoked_at=now()
+where id='00000000-0000-4000-8000-000000000301';
+select is(public.adapt_mobile_snapshot(repeat('3', 64), '30000000-0000-4000-8000-000000000001')->>'code',
+  'device_token_unknown', 'Revoked device cannot adapt a snapshot');
+select is(public.promote_mobile_health_snapshot(repeat('3', 64), '30000000-0000-4000-8000-000000000001')->>'code',
+  'snapshot_unknown', 'Revoked device cannot promote a snapshot');
 
 select * from finish();
 rollback;
