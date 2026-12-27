@@ -13,7 +13,26 @@ import {
   selectedChecks,
   explainChecks,
   ticketTestFiles,
+  workerTestArgs,
 } from './verify-changed';
+
+test('isolated Windows worker test changes target pytest files locally', () => {
+  const first = 'apps/windows-worker/tests/test_config.py';
+  const second = 'apps/windows-worker/tests/test_inventory.py';
+  const full = ['-m', 'pytest', '-p', 'no:cacheprovider'];
+  assert.deepEqual(workerTestArgs([second, first, first]), [
+    ...full,
+    'tests/test_config.py',
+    'tests/test_inventory.py',
+  ]);
+  for (const extra of [
+    'apps/windows-worker/src/worker.py',
+    'apps/windows-worker/tests/test_missing.py',
+    'packages/contracts/src/index.ts',
+  ]) {
+    assert.deepEqual(workerTestArgs([first, extra]), full);
+  }
+});
 
 test('database fixtures select database verification', () => {
   const plan = buildImpactPlan(['supabase/fixtures/local_application_role_acl_baseline.sql']);
