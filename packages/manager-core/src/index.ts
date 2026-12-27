@@ -11,6 +11,7 @@ export * from './career-radar-persistence';
 export * from './health-adherence';
 export * from './health-insights';
 export * from './digital-estate-findings';
+export * from './digital-estate-posture';
 
 export type { ActionProposal, ManagerCode } from '@ai-operations/contracts';
 
