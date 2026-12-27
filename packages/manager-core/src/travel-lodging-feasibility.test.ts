@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { TravelGroup, TravelLodging } from '@ai-operations/contracts';
-import { evaluateTravelLodging } from './travel-lodging-feasibility';
+import { evaluateTravelLodging } from './index';
 
 const group: TravelGroup = {
   id: 'group',
