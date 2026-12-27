@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { trainingSessionOutcomeSchema } from '@ai-operations/contracts';
+import { z } from 'zod';
 import { calculateTrainingAdherence } from './health-adherence';
 
 /** Repeated confirmed misses warrant review of the plan's practical assumptions. */
@@ -21,5 +22,44 @@ export function identifyRepeatedTrainingMisses(
     planVersionId: adherence.planVersionId,
     evidenceIds: Object.freeze(evidenceIds), fingerprint,
     suggestedReview: 'Review scheduling and workload assumptions with the user.' as const,
+  });
+}
+
+const narrativeSchema = z.strictObject({
+  claims: z.array(z.strictObject({
+    metric: z.enum(['planned', 'completed', 'missed', 'skipped', 'rescheduled']),
+    value: z.number().int().nonnegative(),
+    evidenceIds: z.array(z.uuid()).min(1),
+  })).min(1),
+});
+
+/** Validate structured narrative claims against observed plan and outcome evidence. */
+export function validateTrainingNarrative(
+  plan: unknown, outcomes: readonly unknown[], asOf: string, candidate: unknown,
+) {
+  const adherence = calculateTrainingAdherence(plan, outcomes, asOf);
+  const parsed = narrativeSchema.parse(candidate);
+  const active = new Set(adherence.evidenceIds);
+  const revisions = outcomes.map((entry) => trainingSessionOutcomeSchema.parse(entry))
+    .filter((entry) => active.has(entry.id));
+  const metrics = new Set<string>();
+  const sentences = parsed.claims.map((claim) => {
+    if (metrics.has(claim.metric)) throw new Error('duplicate_training_claim');
+    metrics.add(claim.metric);
+    const expectedIds = claim.metric === 'planned'
+      ? [adherence.planVersionId]
+      : revisions.filter((entry) => entry.status === claim.metric).map((entry) => entry.id).sort();
+    const actualIds = [...claim.evidenceIds].sort();
+    if (claim.value !== adherence[claim.metric] || !expectedIds.length ||
+        JSON.stringify(actualIds) !== JSON.stringify(expectedIds)) {
+      throw new Error('unsupported_training_claim');
+    }
+    return `${claim.metric}: ${claim.value}`;
+  });
+  return Object.freeze({
+    planVersionId: adherence.planVersionId,
+    summary: sentences.join('; '),
+    uncertainty: adherence.unknown > 0 ? 'Some due sessions have unknown outcomes.' : null,
+    claims: Object.freeze(parsed.claims),
   });
 }

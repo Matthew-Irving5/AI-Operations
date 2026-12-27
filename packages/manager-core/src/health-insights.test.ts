@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { identifyRepeatedTrainingMisses } from './health-insights';
+import { identifyRepeatedTrainingMisses, validateTrainingNarrative } from './health-insights';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const plan = {
@@ -17,6 +17,19 @@ const outcome = (n: number) => ({
   expectedSessionId: id(n), revision: 1, supersedesOutcomeId: null, status: 'missed',
   actual: null, rescheduledTo: null, source: { kind: 'manual', userId: id(3) },
   manualOverride: false, recordedAt: '2026-07-01T12:00:00Z',
+});
+
+it('rejects unsupported measurements and medical claims in narratives', () => {
+  const claim = { metric: 'missed', value: 2, evidenceIds: [id(14), id(15)] };
+  expect(validateTrainingNarrative(plan, [outcome(4), outcome(5)], asOf, { claims: [claim] }))
+    .toMatchObject({ summary: 'missed: 2', planVersionId: id(1) });
+  for (const candidate of [
+    { claims: [{ ...claim, value: 3 }] },
+    { claims: [{ ...claim, evidenceIds: [id(99)] }] },
+    { claims: [claim], diagnosis: 'unsupported diagnosis' },
+    { claims: [{ ...claim, metric: 'treatment' }] },
+    { claims: [{ ...claim, explanation: 'unsupported treatment' }] },
+  ]) expect(() => validateTrainingNarrative(plan, [outcome(4), outcome(5)], asOf, candidate)).toThrow();
 });
 const asOf = '2026-07-02T12:00:00Z';
 
