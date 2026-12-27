@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { identifyRepeatedTrainingMisses, validateTrainingNarrative } from './health-insights';
+import { appendTrainingReportHistory, identifyRepeatedTrainingMisses, validateTrainingNarrative } from './health-insights';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const plan = {
@@ -17,6 +17,22 @@ const outcome = (n: number) => ({
   expectedSessionId: id(n), revision: 1, supersedesOutcomeId: null, status: 'missed',
   actual: null, rescheduledTo: null, source: { kind: 'manual', userId: id(3) },
   manualOverride: false, recordedAt: '2026-07-01T12:00:00Z',
+});
+
+it('retains chronological report evidence and rejects conflicting history', () => {
+  const first = {
+    id: id(20), plan, outcomes: [outcome(4), outcome(5)], asOf,
+    narrative: { claims: [{ metric: 'missed', value: 2, evidenceIds: [id(14), id(15)] }] },
+  };
+  const next = { ...first, id: id(21), asOf: '2026-07-03T12:00:00Z' };
+  const history = appendTrainingReportHistory([first], next);
+  expect(history.map((report) => report.id)).toEqual([id(20), id(21)]);
+  expect(history[0]?.planVersionId).toBe(id(1));
+  expect(() => appendTrainingReportHistory([first], { ...next, id: first.id })).toThrow();
+  expect(() => appendTrainingReportHistory([first], { ...next, asOf })).toThrow();
+  expect(() => appendTrainingReportHistory([first], {
+    ...next, narrative: { claims: [{ metric: 'missed', value: 3, evidenceIds: [id(14), id(15)] }] },
+  })).toThrow('unsupported_training_claim');
 });
 
 it('rejects unsupported measurements and medical claims in narratives', () => {
