@@ -37,6 +37,10 @@ it('compares bounded weeks only when both have comparable observations', () => {
     .toMatchObject({ currentTotal: 30, previousTotal: 30, change: 0, currentIds: [sample.id], previousIds: [previous.id] });
   expect(calculateWeeklyTrainingTrend('manual', 'workout_duration', [sample], now))
     .toMatchObject({ previousTotal: null, change: null });
+  expect(calculateWeeklyTrainingTrend('manual', 'workout_duration', [
+    sample, previous,
+    { ...sample, id: '00000000-0000-4000-8000-000000000128', observedAt: '2026-07-03T09:00:00Z' },
+  ], now)).toMatchObject({ currentTotal: 30, previousTotal: 30, change: 0 });
   expect(() => calculateWeeklyTrainingTrend('manual', 'workout_duration', [sample, sample], now))
     .toThrow('duplicate_training_observation');
 });
@@ -80,6 +84,8 @@ describe('training adherence', () => {
     });
     expect(calculateTrainingAdherence(plan, [first, correction], '2026-07-01T12:00:00Z'))
       .toMatchObject({ missed: 1, rescheduled: 0 });
+    expect(calculateTrainingAdherence(plan, [first, correction], '2026-07-01T09:00:00Z'))
+      .toMatchObject({ planned: 2, unknown: 2, missed: 0, rescheduled: 0, evidenceIds: [] });
     expect(() => calculateTrainingAdherence(plan, [{ ...first, userId: id(9) }], '2026-07-02T12:00:00Z')).toThrow();
   });
 });
