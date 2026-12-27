@@ -102,3 +102,15 @@ it('requires an explicit destination workflow code', async () => {
     }),
   ).rejects.toMatchObject({ code: 'inter_agent_destination_workflow_required' });
 });
+
+it('allows the final delegation hop and rejects a further amplification', async () => {
+  const lastHop = await planInterAgentDelegation({
+    request: { ...base, sourceManagerCode: 'systems', destinationManagerCode: 'procurement' },
+    routingPath: ['personal', 'travel', 'finance', 'systems'],
+  });
+  expect(lastHop.delegationDepth).toBe(MAX_INTER_AGENT_REQUEST_DEPTH);
+  await expect(planInterAgentDelegation({
+    request: { ...base, sourceManagerCode: 'procurement', destinationManagerCode: 'career' },
+    routingPath: lastHop.routingPath,
+  })).rejects.toMatchObject({ code: 'inter_agent_request_depth_exceeded' });
+});
