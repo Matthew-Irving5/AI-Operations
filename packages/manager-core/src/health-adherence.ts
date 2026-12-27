@@ -65,3 +65,23 @@ export function calculateTrainingAdherence(planInput: unknown, outcomeInputs: re
     evidenceIds: Object.freeze(evidenceIds.sort()),
   });
 }
+
+/** Evaluate one source against an explicit age policy without inferring health changes. */
+export function evaluateTrainingSourceFreshness(
+  source: string, inputs: readonly unknown[], asOf: string, maxAgeMinutes: number,
+) {
+  const name = z.string().trim().min(1).parse(source);
+  const instant = z.string().datetime({ offset: true }).parse(asOf);
+  const limit = z.number().finite().positive().parse(maxAgeMinutes) * 60_000;
+  const now = Date.parse(instant);
+  const observations = inputs.map(normalizeTrainingObservation)
+    .filter((entry) => entry.source === name && Date.parse(entry.observedAt) <= now)
+    .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt) || a.id.localeCompare(b.id));
+  const latest = observations[0];
+  if (!latest) return Object.freeze({ source: name, state: 'unavailable' as const, lastObservedAt: null, evidenceId: null });
+  const age = now - Date.parse(latest.observedAt);
+  return Object.freeze({
+    source: name, state: age <= limit ? 'fresh' as const : 'stale' as const,
+    lastObservedAt: latest.observedAt, evidenceId: latest.id,
+  });
+}
