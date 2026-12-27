@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { trainingSessionOutcomeSchema } from '@ai-operations/contracts';
+import { trainingPlanVersionSchema, trainingSessionOutcomeSchema } from '@ai-operations/contracts';
 import { z } from 'zod';
 import { calculateTrainingAdherence } from './health-adherence';
 
@@ -62,4 +62,34 @@ export function validateTrainingNarrative(
     uncertainty: adherence.unknown > 0 ? 'Some due sessions have unknown outcomes.' : null,
     claims: Object.freeze(parsed.claims),
   });
+}
+
+const reportSnapshotSchema = z.strictObject({
+  id: z.uuid(), plan: z.unknown(), outcomes: z.array(z.unknown()),
+  asOf: z.string().datetime({ offset: true }), narrative: z.unknown(),
+});
+
+/** Validate a chronological report history for one user's training plan. */
+export function appendTrainingReportHistory(history: readonly unknown[], candidate: unknown) {
+  const reports: {
+    id: string; userId: string; planId: string; planVersionId: string; version: number;
+    asOf: string; narrative: ReturnType<typeof validateTrainingNarrative>;
+  }[] = [];
+  const ids = new Set<string>();
+  for (const input of [...history, candidate]) {
+    const snapshot = reportSnapshotSchema.parse(input);
+    const plan = trainingPlanVersionSchema.parse(snapshot.plan);
+    const prior = reports.at(-1);
+    if (ids.has(snapshot.id) || (prior && (
+      prior.userId !== plan.userId || prior.planId !== plan.planId || plan.version < prior.version ||
+      Date.parse(snapshot.asOf) <= Date.parse(prior.asOf)
+    ))) throw new Error('training_report_history_conflict');
+    const narrative = validateTrainingNarrative(plan, snapshot.outcomes, snapshot.asOf, snapshot.narrative);
+    reports.push(Object.freeze({
+      id: snapshot.id, userId: plan.userId, planId: plan.planId, planVersionId: plan.id,
+      version: plan.version, asOf: snapshot.asOf, narrative,
+    }));
+    ids.add(snapshot.id);
+  }
+  return Object.freeze(reports);
 }
