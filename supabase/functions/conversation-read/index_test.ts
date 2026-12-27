@@ -50,6 +50,10 @@ Deno.test("100 tied timeline rows survive a newer append between pages", async (
       assert.equal(params.get("id"), "eq." + chat.id);
       return [chat];
     }
+    if (url.pathname.endsWith("/conversation_entity_links")) {
+      assert.equal(params.get("conversation_id"), "eq." + chat.id);
+      return [];
+    }
     assert.equal(params.get("conversation_id"), "eq." + chat.id);
     assert.equal(params.get("order"), "created_at.desc,id.desc");
     assert.equal(params.get("limit"), "14");
@@ -88,6 +92,60 @@ Deno.test("100 tied timeline rows survive a newer append between pages", async (
   }
   assert.equal(cursor, null);
   assert.deepEqual(seen, Array.from({ length: 100 }, (_, i) => id(100 - i)));
+});
+
+Deno.test("timeline returns compact links only for visible owner-scoped messages", async () => {
+  const message = {
+    id: id(1),
+    conversation_id: chat.id,
+    created_at: "2026-12-01T12:00:00Z",
+    body_text: "Synthetic",
+    sender_kind: "user",
+    channel: "web_chat",
+    semantic_type: "request",
+    processing_status: "received",
+  };
+  const link = {
+    id: id(2),
+    user_id: owner,
+    conversation_id: chat.id,
+    message_id: message.id,
+    entity_type: "evidence_reference",
+    entity_id: id(3),
+    relation: "supports",
+    created_at: message.created_at,
+    trace: "private",
+    url: "https://private.invalid",
+  };
+  for (const invalid of [false, true]) {
+    const db = client((url) => {
+      if (url.pathname.endsWith("/conversations")) return [chat];
+      if (url.pathname.endsWith("/conversation_messages")) return [message];
+      assert.ok(url.pathname.endsWith("/conversation_entity_links"));
+      assert.equal(url.searchParams.get("user_id"), "eq." + owner);
+      assert.equal(url.searchParams.get("conversation_id"), "eq." + chat.id);
+      assert.equal(
+        url.searchParams.get("message_id"),
+        "in.(" + message.id + ")",
+      );
+      return [invalid ? { ...link, user_id: id(999) } : link];
+    });
+    const response = await readPage(db, owner, {
+      operation: "timeline",
+      conversationId: chat.id,
+    });
+    if (invalid) assert.equal(response.status, 502);
+    else {
+      assert.equal(response.status, 200);
+      const page = await response.json();
+      assert.deepEqual(page.items[0].links, [{
+        id: link.id,
+        entityType: link.entity_type,
+        entityId: link.entity_id,
+        relation: link.relation,
+      }]);
+    }
+  }
 });
 
 Deno.test("null last-message cursors continue by ID and retain owner scope", async () => {
