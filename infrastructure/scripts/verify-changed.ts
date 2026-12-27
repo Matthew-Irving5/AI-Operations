@@ -583,6 +583,22 @@ export function edgeTestArgs(files: string[], ci = Boolean(process.env.CI)): str
   return ['test', '--no-config', '--allow-env=AI_OPS_SITE_MFA_MODE', ...tests];
 }
 
+export function workerTestArgs(files: string[]): string[] {
+  const prefix = 'apps/windows-worker/';
+  const focused =
+    files.length > 0 &&
+    files.every(
+      (file) => /^apps\/windows-worker\/tests\/test_[^/]+\.py$/.test(file) && existsSync(file),
+    );
+  return [
+    '-m',
+    'pytest',
+    '-p',
+    'no:cacheprovider',
+    ...(focused ? [...new Set(files)].sort().map((file) => file.slice(prefix.length)) : []),
+  ];
+}
+
 export function buildBoundaryChecks(plan: ImpactPlan): CheckTask[] {
   const checks: CheckTask[] = [];
   const add = (
@@ -625,7 +641,7 @@ export function buildBoundaryChecks(plan: ImpactPlan): CheckTask[] {
     add('Edge contract tests', 'deno', edgeTestArgs(plan.files));
   }
   if (plan.worker && !process.env.CI) {
-    add('Windows worker tests', 'python', ['-m', 'pytest', '-p', 'no:cacheprovider'], {
+    add('Windows worker tests', 'python', workerTestArgs(plan.files), {
       cwd: 'apps/windows-worker',
     });
   }
