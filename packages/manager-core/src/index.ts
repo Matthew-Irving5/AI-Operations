@@ -349,3 +349,4 @@ export * from './procurement';
 export * from './systems-health';
 export * from './career-opportunities';
 export * from './travel-optimizer';
+export * from './digital-estate-storage';
