@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateTrainingAdherence, normalizeTrainingObservation } from './health-adherence';
+import { calculateTrainingAdherence, evaluateTrainingSourceFreshness, normalizeTrainingObservation } from './health-adherence';
 
 const sample = {
   id: '00000000-0000-4000-8000-000000000126',
@@ -28,6 +28,18 @@ describe('training observation normalization', () => {
       { ...sample, value: -1 },
     ]) expect(() => normalizeTrainingObservation(invalid)).toThrow();
   });
+});
+
+it('distinguishes stale, fresh and unavailable source observations', () => {
+  const now = '2026-07-01T10:00:00Z';
+  expect(evaluateTrainingSourceFreshness('manual', [sample], now, 59))
+    .toMatchObject({ state: 'stale', evidenceId: sample.id });
+  expect(evaluateTrainingSourceFreshness('manual', [sample], now, 60))
+    .toMatchObject({ state: 'fresh' });
+  expect(evaluateTrainingSourceFreshness('device', [sample], now, 60))
+    .toMatchObject({ state: 'unavailable', evidenceId: null });
+  expect(evaluateTrainingSourceFreshness('manual', [sample], '2026-07-01T08:00:00Z', 60))
+    .toMatchObject({ state: 'unavailable' });
 });
 
 describe('training adherence', () => {
