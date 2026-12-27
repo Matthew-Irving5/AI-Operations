@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { canReserve } from '../../packages/ai-runtime/src/index.js';
 import {
   calculateActualCostUsd,
   createAi20CostRuntimeProof,
@@ -187,4 +188,41 @@ test('AI-20 cost runtime evidence writer writes only a parsed proof atomically',
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('AI-181 synthetic recurring month stays within target and isolates on-demand spend', () => {
+  const target = 5_000_000;
+  const cap = 10_000_000;
+  const usage = {
+    inputTokens: 20_000,
+    cachedInputTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 5_000,
+    reasoningTokens: 0,
+  };
+  const costMicros = (searches: number) =>
+    Number(
+      calculateActualCostUsd(usage, evidence.costRuntimeProof.pricingInputs, searches).replace(
+        '.',
+        '',
+      ),
+    );
+  let recurring = 0;
+  let onDemand = 0;
+  for (let day = 1; day <= 30; day++) {
+    // Ten daily manager runs with one search each and a weekly Systems review.
+    for (let run = 0; run < (day % 7 === 0 ? 11 : 10); run++) {
+      const cost = costMicros(run < 10 ? 1 : 0);
+      assert.ok(canReserve('recurring', recurring, cost, cap));
+      recurring += cost;
+    }
+    const authorised = costMicros(1);
+    assert.ok(canReserve('on_demand', onDemand, authorised, 500_000));
+    onDemand += authorised;
+  }
+  assert.equal(recurring, 4_824_000);
+  assert.equal(onDemand, 480_000);
+  assert.ok(recurring <= target && recurring + onDemand > target);
+  assert.ok(canReserve('recurring', recurring, cap - recurring, cap));
+  assert.equal(canReserve('recurring', recurring, cap - recurring + 1, cap), false);
 });
