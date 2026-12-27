@@ -1,0 +1,35 @@
+import { expect, it } from 'vitest';
+import {
+  deriveFinanceClose,
+  minorUnitsToString,
+} from '../../../supabase/functions/_shared/finance-contract';
+
+const settled = {
+  externalId: 'settled',
+  transactionDate: '2026-12-01',
+  description: 'Synthetic payment',
+  amount: '-0.02',
+  amountMinor: -2n,
+};
+const rows = [settled, { ...settled, externalId: 'pending', status: 'pending' as const }];
+
+it('reconciles only settled entries beyond the safe integer range', () => {
+  const close = deriveFinanceClose(rows, '90071992547410.01', '90071992547409.99');
+  expect(close.closingDifferenceMinor).toBe(0n);
+  expect(close.readiness).toBe('ready');
+});
+
+it.each([
+  ['0.97', '-0.01'],
+  ['0.99', '0.01'],
+])('blocks a reported balance of %s', (reported, difference) => {
+  const close = deriveFinanceClose(rows, '1.00', reported);
+  expect(close.readiness).toBe('blocked');
+  expect(close.blockers).toEqual(['closing_balance_mismatch']);
+  expect(minorUnitsToString(close.closingDifferenceMinor!)).toBe(difference);
+});
+
+it('does not present absent statement evidence as a zero difference', () => {
+  expect(deriveFinanceClose(rows, '1', undefined).closingDifferenceMinor).toBeNull();
+  expect(deriveFinanceClose([], '1', '1').closingDifferenceMinor).toBeNull();
+});

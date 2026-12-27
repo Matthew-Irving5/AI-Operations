@@ -18,6 +18,8 @@ export type FinanceClose = {
   blockers: string[];
   amountTotalMinor: bigint;
   calculatedClosingMinor: bigint | null;
+  /** Reported closing balance minus the settled ledger projection. */
+  closingDifferenceMinor: bigint | null;
 };
 
 const moneyPattern = /^-?(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
@@ -35,7 +37,7 @@ export function parseMoneyToMinorUnits(value: string): bigint | null {
   if (!moneyPattern.test(trimmed)) return null;
   const negative = trimmed.startsWith("-");
   const unsigned = negative ? trimmed.slice(1) : trimmed;
-  const [whole, fraction = ""] = unsigned.split(".");
+  const [whole = "", fraction = ""] = unsigned.split(".");
   const minor = BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2));
   return negative ? -minor : minor;
 }
@@ -99,8 +101,9 @@ export function parseFinanceCsv(csv: string):
   const rows: FinanceRow[] = [];
   const externalIds = new Set<string>();
   for (let index = 1; index < lines.length; index += 1) {
-    if (!lines[index]?.trim()) continue;
-    const fields = splitCsvLine(lines[index]);
+    const line = lines[index];
+    if (!line?.trim()) continue;
+    const fields = splitCsvLine(line);
     const amount = fields?.[3] ?? "";
     const amountMinor = parseMoneyToMinorUnits(amount);
     const date = fields?.[1] ?? "";
@@ -191,8 +194,11 @@ export function deriveFinanceClose(
   const calculatedClosingMinor = openingMinor === null || !settled.length
     ? null
     : openingMinor + amountTotalMinor;
-  const reconciled = calculatedClosingMinor !== null && closingMinor !== null &&
-    calculatedClosingMinor === closingMinor;
+  const closingDifferenceMinor =
+    calculatedClosingMinor === null || closingMinor === null
+      ? null
+      : closingMinor - calculatedClosingMinor;
+  const reconciled = closingDifferenceMinor === 0n;
   if (calculatedClosingMinor !== null && closingMinor !== null && !reconciled) {
     blockers.push("closing_balance_mismatch");
   }
@@ -210,6 +216,7 @@ export function deriveFinanceClose(
     blockers,
     amountTotalMinor,
     calculatedClosingMinor,
+    closingDifferenceMinor,
   };
 }
 
