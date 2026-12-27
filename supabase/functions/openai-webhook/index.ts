@@ -8,6 +8,7 @@ import {
   validateReportOutput,
 } from "../_shared/openai-contract.ts";
 import { parsePlannerDelegationCall } from "../_shared/planner-delegation.ts";
+import { allowsWebhookActions } from "../_shared/procurement-action-guard.ts";
 
 const service = createClient(
   Deno.env.get("SUPABASE_URL") ?? "",
@@ -288,9 +289,9 @@ Deno.serve(async (request) => {
     /* invalid output is settled below */
   }
   const validated = validateReportOutput(parsed, new Set(evidenceIds));
-  const actionsAllowed = validated?.actions.every((action) =>
-    allowedActionTypes.includes(action.type)
-  ) ?? false;
+  const actionsAllowed = validated
+    ? allowsWebhookActions(trace.workflow, validated.actions, allowedActionTypes)
+    : false;
   const usage = redactedProviderUsage(responseResult);
   if (!usage.has_complete_usage || !callData.model_pricing_id) {
     await service.rpc("record_instrumented_ai_reconciliation_failure", {
