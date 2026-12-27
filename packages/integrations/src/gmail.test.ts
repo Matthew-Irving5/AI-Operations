@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { GmailApiNotifier, MockGmailNotifier, notificationRecipient } from './gmail';
+import {
+  GmailApiNotifier,
+  MockGmailNotifier,
+  notificationRecipient,
+  renderGmailRequest,
+} from './gmail';
 
 it('records a Gmail message ID and deduplicates the notification', async () => {
   const notifier = new MockGmailNotifier();
@@ -44,4 +49,67 @@ it('rejects delivery to the communication mailbox or another recipient', async (
       dedupeKey: 'forbidden-recipient',
     }),
   ).rejects.toThrow('notification_recipient_forbidden');
+});
+
+const intent = {
+  to: notificationRecipient,
+  subject: '[AI Operations] Follow-up',
+  body: 'Cost £5\n<img src=x onerror=bad>&' + 'long'.repeat(2000),
+  dedupeKey: 'synthetic-notification',
+  sources: { runId: '11111111-1111-4111-8111-111111111111' },
+};
+const reply = {
+  threadId: 'thread-42',
+  inReplyTo: '<parent@example.test>',
+  references: ['<root@example.test>'],
+};
+
+it('renders readable alternatives without copying source metadata or executing markup', () => {
+  const request = renderGmailRequest(intent);
+  expect(request).not.toHaveProperty('threadId');
+  const mime = Buffer.from(request.raw, 'base64url').toString();
+  expect(mime).not.toContain('In-Reply-To:');
+  expect(mime).not.toContain(intent.sources.runId);
+  const parts = mime
+    .split('--aiops_alternative')
+    .slice(1, 3)
+    .map((part) => Buffer.from(part.split('\r\n\r\n')[1] ?? '', 'base64').toString());
+  expect(parts[0]).toBe(intent.body);
+  expect(parts[1]).toContain('Cost £5<br>&lt;img src=x onerror=bad&gt;&amp;');
+  expect(parts[1]).not.toContain('<img');
+  for (const part of parts) expect(part).not.toContain(intent.sources.runId);
+  expect(Math.max(...mime.split('\r\n').map((line) => line.length))).toBeLessThan(998);
+});
+
+it('sends both Gmail and RFC reply identifiers to the synthetic transport', async () => {
+  const sender = new GmailApiNotifier('synthetic-token', async (_, init) => {
+    const payload = JSON.parse(String(init?.body));
+    expect(Object.keys(payload).sort()).toEqual(['raw', 'threadId']);
+    expect(payload.threadId).toBe(reply.threadId);
+    const mime = Buffer.from(payload.raw, 'base64url').toString();
+    expect(mime).toContain('In-Reply-To: <parent@example.test>\r\n');
+    expect(mime).toContain('References: <root@example.test>\r\n <parent@example.test>');
+    return Response.json({ id: 'sent' });
+  });
+  await expect(sender.send({ ...intent, reply })).resolves.toEqual({ messageId: 'sent' });
+});
+
+it('rejects forged headers and credentials before delivery', () => {
+  for (const patch of [
+    { subject: intent.subject + '\r\nBcc: other@example.test' },
+    { reply: { ...reply, inReplyTo: '<a@b>\nBcc: x' } },
+    { body: 'Bearer synthetic' },
+    { body: '?access_token=synthetic' },
+  ]) {
+    expect(() => renderGmailRequest({ ...intent, ...patch })).toThrow();
+  }
+});
+
+it('blocks the actual transport credential even without a token prefix', async () => {
+  const sender = new GmailApiNotifier('synthetic-secret', () =>
+    Promise.reject(new Error('unexpected send')),
+  );
+  await expect(sender.send({ ...intent, body: 'quoted synthetic-secret' })).rejects.toThrow(
+    'notification_sensitive_content',
+  );
 });
