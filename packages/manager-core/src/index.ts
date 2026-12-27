@@ -347,3 +347,4 @@ export class SyntheticSystemsManager implements OperationsManager {
 export * from './procurement';
 export * from './systems-health';
 export * from './career-opportunities';
+export * from './travel-optimizer';
