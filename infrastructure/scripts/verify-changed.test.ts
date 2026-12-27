@@ -45,6 +45,16 @@ test('isolated SQL test changes target pgTAP locally and preserve full CI and mi
   );
 });
 
+test('observability source changes select its Edge import-map consumers', () => {
+  const plan = buildImpactPlan(['packages/observability/src/index.ts']);
+  assert.equal(plan.edge, true);
+  assert.ok(
+    selectedChecks(plan, 'pr').some(({ name }) => name === 'Edge import graph compatibility'),
+  );
+  assert.ok(selectedChecks(plan, 'boundary').some(({ name }) => name === 'Edge contract tests'));
+  assert.equal(buildImpactPlan(['packages/observability/src/example.test.ts']).edge, false);
+});
+
 test('shared contract source changes select workspace and Edge consumers', () => {
   const plan = buildImpactPlan(['packages/contracts/src/index.ts']);
   assert.equal(plan.edge, true);
