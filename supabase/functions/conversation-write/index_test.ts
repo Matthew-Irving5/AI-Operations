@@ -23,6 +23,8 @@ const request = (body: unknown = input, jwt = token()) =>
 const deps: Parameters<typeof handle>[1] = {
   lookup: () => Promise.resolve({ data: { user: { id: owner } }, error: null }),
   allowed: (jwt) => Promise.resolve(jwt === token()),
+  canTransition: () => false,
+  transition: () => Promise.reject(new Error("unexpected transition")),
   manager: z.literal("finance"),
   semantic: z.literal("request"),
   append: () => Promise.reject(new Error("unexpected append")),
@@ -223,4 +225,44 @@ Deno.test("append maps ownership, closed conversations, conflicts and invalid re
     assert.equal(response.status, status);
     assert.deepEqual(await response.json(), { code: expected });
   }
+});
+
+Deno.test("lifecycle changes require policy, verified owner and matching prior state", async () => {
+  const data = {
+    operation: "transition",
+    conversationId,
+    from: "open",
+    to: "closed",
+  };
+  const forbidden = await handle(
+    request({ ...data, from: "archived", to: "open" }),
+    deps,
+  );
+  assert.equal(forbidden.status, 409);
+  assert.equal(
+    (await handle(request({ ...data, userId: owner }), deps)).status,
+    400,
+  );
+  const allowed = {
+    ...deps,
+    canTransition: (from: string, to: string) =>
+      from === "open" && to === "closed",
+  };
+  const changed = await handle(request(data), {
+    ...allowed,
+    transition: (...args) => {
+      assert.deepEqual(args, [owner, conversationId, "open", "closed"]);
+      return Promise.resolve({
+        data: { id: conversationId, status: "closed" },
+        error: null,
+      });
+    },
+  });
+  assert.deepEqual(await changed.json(), { conversationId, status: "closed" });
+  const stale = await handle(request(data), {
+    ...allowed,
+    transition: () => Promise.resolve({ data: null, error: null }),
+  });
+  assert.equal(stale.status, 409);
+  assert.deepEqual(await stale.json(), { code: "conversation_state_conflict" });
 });
