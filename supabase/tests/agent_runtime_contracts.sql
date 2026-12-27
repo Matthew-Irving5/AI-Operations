@@ -1,5 +1,5 @@
 begin;
-select plan(46);
+select plan(50);
 
 select ok((select count(distinct m.code)=8 from public.manager_capabilities c join public.managers m on m.id=c.manager_id where c.contract_version=1), 'capabilities are seeded for all eight canonical managers');
 select ok(has_column_privilege('service_role','public.managers','id','SELECT'), 'trusted fixture lookup can read manager IDs');
@@ -124,6 +124,34 @@ select is(public.complete_canonical_action_execution('00000000-0000-0000-0000-00
   'replay', 'Completion retries return the stored receipt');
 select is((select count(*) from public.execution_receipts where idempotency_key='test-execution-1'),
   1::bigint, 'Completion replay does not duplicate the receipt');
+
+insert into public.execution_requests(user_id,conversation_id,source_message_id,interpreting_manager_code,authority,command_type,intent,target_type,scope,mechanism,required_capability,idempotency_key)
+select user_id,conversation_id,source_message_id,interpreting_manager_code,authority,command_type,intent,target_type,scope,mechanism,required_capability,'test-completion-1'
+from public.execution_requests where idempotency_key='test-execution-1';
+update public.execution_requests set status='routed' where idempotency_key='test-completion-1';
+update public.execution_requests set status='queued' where idempotency_key='test-completion-1';
+select public.record_canonical_action_policy_decision(user_id,id,idempotency_key,
+  'sha256:' || repeat('a',64), '{"decision":"allow","reason":"synthetic"}'::jsonb)
+from public.execution_requests where idempotency_key='test-completion-1';
+create temp table completion_claim as
+select public.claim_canonical_action_execution(user_id,id,idempotency_key,
+  'sha256:' || repeat('a',64)) as result
+from public.execution_requests where idempotency_key='test-completion-1';
+select is((select result->>'kind' from completion_claim), 'claimed', 'Synthetic request is claimed');
+create temp table completion_result as
+select public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,
+  (select (result->>'claimToken')::uuid from completion_claim),
+  jsonb_build_object('contractVersion',1,'userId',user_id,'executionRequestId',id,
+    'idempotencyKey',idempotency_key,'requestFingerprint',request_fingerprint,
+    'policyDecision','allow','authority',authority,'channel',channel,'correlationId',correlation_id,
+    'policyReason','synthetic','actionId',action_id,'kind','succeeded','attempt',attempt_count,
+    'actionType',command_type,'summary','Synthetic completion')) as result
+from public.execution_requests where idempotency_key='test-completion-1';
+select is((select result->>'kind' from completion_result), 'persisted', 'First completion persists');
+select is((select status::text from public.execution_requests where idempotency_key='test-completion-1'),
+  'succeeded', 'Completion advances the request');
+select is((select count(*) from public.execution_receipts where idempotency_key='test-completion-1'),
+  1::bigint, 'Completion writes one receipt');
 
 select * from finish();
 rollback;
