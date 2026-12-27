@@ -9,6 +9,7 @@ import {
 } from "../_shared/openai-contract.ts";
 import { parsePlannerDelegationCall } from "../_shared/planner-delegation.ts";
 import { allowsWebhookActions } from "../_shared/procurement-action-guard.ts";
+import { containsProviderSearch } from "../_shared/provider-search-guard.ts";
 
 const service = createClient(
   Deno.env.get("SUPABASE_URL") ?? "",
@@ -213,6 +214,15 @@ Deno.serve(async (request) => {
   )
     .then(async (result) => (result.ok ? await result.json() : null))
     .catch(() => null);
+  if (isRecord(responseResult) && containsProviderSearch(responseResult)) {
+    await service.rpc("record_instrumented_ai_reconciliation_failure", {
+      p_call_id: callData.id,
+      p_error_code: "unexpected_provider_search_usage",
+      p_redacted_trace: { response_id: responseId },
+    });
+    await markEvent(eventId, "retrying");
+    return json({ code: "provider_search_reconciliation_required" }, 500);
+  }
   if (
     isRecord(responseResult) &&
     ["failed", "incomplete"].includes(String(responseResult.status))
