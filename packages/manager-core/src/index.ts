@@ -7,6 +7,7 @@ export * from './delegation-persistence';
 export * from './handoff-runtime';
 export * from './handoff-persistence';
 export * from './career-radar-persistence';
+export * from './health-adherence';
 
 export type { ActionProposal, ManagerCode } from '@ai-operations/contracts';
 
