@@ -52,6 +52,15 @@ export function totalRequiredTravelCost(
   );
 }
 
+/** Calculate only after deriving the required lines for the selected itinerary. */
+export function calculateItineraryTravelCost(
+  currency: string,
+  itinerary: Parameters<typeof requiredItineraryCostLines>[0],
+  quotes: readonly { id: string; quote: TravelQuote | null }[],
+) {
+  return totalRequiredTravelCost(currency, requiredItineraryCostLines(itinerary), quotes);
+}
+
 /** Each required line is priced per unit; null records a missing unavoidable cost. */
 export function totalVerifiedTravelCost(
   currency: string,

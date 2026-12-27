@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { TravelQuote } from '@ai-operations/contracts';
 import {
+  calculateItineraryTravelCost,
   requiredItineraryCostLines,
   totalRequiredTravelCost,
   totalVerifiedTravelCost,
@@ -122,4 +123,20 @@ it('derives unavoidable lines for each transport and group component', () => {
   expect(
     totalRequiredTravelCost('GBP', required, [{ id: 'fare:flight', quote }]).unknownCostIds,
   ).toEqual(['rental:car', 'fuel:car', 'young_driver:car', 'lodging:stay', 'transfer:airport']);
+});
+
+it('calculates only after checking selected itinerary components', () => {
+  expect(
+    calculateItineraryTravelCost(
+      'GBP',
+      {
+        segments: [],
+        lodgingIds: ['stay'],
+        transferIds: ['airport'],
+        travellerCount: 2,
+        vehicleCounts: {},
+      },
+      [{ id: 'lodging:stay', quote }],
+    ),
+  ).toEqual({ totalMinor: null, unknownCostIds: ['transfer:airport'] });
 });
