@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(46);
 
 select ok((select count(distinct m.code)=8 from public.manager_capabilities c join public.managers m on m.id=c.manager_id where c.contract_version=1), 'capabilities are seeded for all eight canonical managers');
 select ok(has_column_privilege('service_role','public.managers','id','SELECT'), 'trusted fixture lookup can read manager IDs');
@@ -105,6 +105,25 @@ select throws_ok(
   '23514', 'new row for relation "execution_receipts" violates check constraint "execution_receipts_check"', 'failed receipts require an error code'
 );
 select ok(not has_table_privilege('authenticated','public.execution_requests','SELECT,INSERT,UPDATE,DELETE'), 'execution requests remain behind authenticated server boundaries');
+
+update public.execution_requests set request_fingerprint='sha256:' || repeat('a',64)
+where idempotency_key='test-execution-1';
+insert into public.execution_receipts(execution_request_id,user_id,kind,summary,correlation_id,idempotency_key,result)
+select id,user_id,'succeeded','Synthetic receipt',correlation_id,idempotency_key,'{"kind":"succeeded"}'::jsonb
+from public.execution_requests where idempotency_key='test-execution-1';
+select is(public.lookup_canonical_action_execution('00000000-0000-0000-0000-000000000101',
+  (select id from public.execution_requests where idempotency_key='test-execution-1'),
+  'test-execution-1','sha256:' || repeat('a',64))->>'kind', 'replay', 'Identical request replays its receipt');
+select is(public.lookup_canonical_action_execution('00000000-0000-0000-0000-000000000101',
+  (select id from public.execution_requests where idempotency_key='test-execution-1'),
+  'test-execution-1','sha256:' || repeat('b',64))->>'kind', 'conflict', 'Changed fingerprint conflicts before replay');
+
+select is(public.complete_canonical_action_execution('00000000-0000-0000-0000-000000000101',
+  (select id from public.execution_requests where idempotency_key='test-execution-1'),
+  'test-execution-1','sha256:' || repeat('a',64),gen_random_uuid(),'{}'::jsonb)->>'kind',
+  'replay', 'Completion retries return the stored receipt');
+select is((select count(*) from public.execution_receipts where idempotency_key='test-execution-1'),
+  1::bigint, 'Completion replay does not duplicate the receipt');
 
 select * from finish();
 rollback;
