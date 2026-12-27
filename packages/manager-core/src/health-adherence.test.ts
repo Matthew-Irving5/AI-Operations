@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeTrainingObservation } from './health-adherence';
+import { calculateTrainingAdherence, normalizeTrainingObservation } from './health-adherence';
 
 const sample = {
   id: '00000000-0000-4000-8000-000000000126',
@@ -27,5 +27,36 @@ describe('training observation normalization', () => {
       { ...sample, observedAt: 'yesterday' }, { ...sample, value: Infinity },
       { ...sample, value: -1 },
     ]) expect(() => normalizeTrainingObservation(invalid)).toThrow();
+  });
+});
+
+describe('training adherence', () => {
+  it('uses the latest recorded correction and distinguishes missing and future sessions', () => {
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const plan = {
+      contractVersion: 1, id: id(1), planId: id(2), userId: id(3), version: 1,
+      supersedesVersionId: null, kind: 'weekly', startsOn: '2026-07-01', endsOn: '2026-07-07',
+      timezone: 'Europe/London', createdAt: '2026-06-30T10:00:00Z',
+      source: { kind: 'manual', userId: id(3) },
+      sessions: [4, 5, 6].map((n) => ({
+        id: id(n), scheduledOn: n === 6 ? '2026-07-04' : '2026-07-01',
+        workoutType: 'run', targetDurationMinutes: 30, targetLoad: null,
+      })),
+    };
+    const first = {
+      contractVersion: 1, id: id(7), userId: id(3), planVersionId: id(1), expectedSessionId: id(4),
+      revision: 1, supersedesOutcomeId: null, status: 'missed', actual: null, rescheduledTo: null,
+      source: { kind: 'manual', userId: id(3) }, manualOverride: false, recordedAt: '2026-07-01T10:00:00Z',
+    };
+    const correction = {
+      ...first, id: id(8), revision: 2, supersedesOutcomeId: id(7), status: 'rescheduled',
+      rescheduledTo: '2026-07-05', manualOverride: true, recordedAt: '2026-07-02T10:00:00Z',
+    };
+    expect(calculateTrainingAdherence(plan, [first, correction], '2026-07-02T12:00:00Z')).toMatchObject({
+      planned: 2, missed: 0, rescheduled: 1, unknown: 1, completionRate: 0, evidenceIds: [id(8)],
+    });
+    expect(calculateTrainingAdherence(plan, [first, correction], '2026-07-01T12:00:00Z'))
+      .toMatchObject({ missed: 1, rescheduled: 0 });
+    expect(() => calculateTrainingAdherence(plan, [{ ...first, userId: id(9) }], '2026-07-02T12:00:00Z')).toThrow();
   });
 });
