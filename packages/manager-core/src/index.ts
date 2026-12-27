@@ -1,6 +1,7 @@
 import type { ActionProposal, ManagerCode } from '@ai-operations/contracts';
 export * from './orchestrator';
 export * from './registry';
+export * from './digital-estate-scan-delta';
 export * from './delegation';
 export * from './delegation-runtime';
 export * from './delegation-persistence';
