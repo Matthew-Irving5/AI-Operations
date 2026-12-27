@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  appendTrainingSessionOutcome, trainingPlanVersionSchema,
+  type TrainingSessionOutcome,
+} from '@ai-operations/contracts';
 
 const observationSchema = z.strictObject({
   id: z.uuid(),
@@ -30,5 +34,34 @@ export function normalizeTrainingObservation(input: unknown) {
     value: parsed.value * factor,
     unit: parsed.metric === 'workout_duration' ? 'minutes'
       : parsed.metric === 'running_distance' ? 'km' : 'training_load',
+  });
+}
+
+/** Count due sessions against the latest validated revision of each outcome. */
+export function calculateTrainingAdherence(planInput: unknown, outcomeInputs: readonly unknown[], asOf: string) {
+  const plan = trainingPlanVersionSchema.parse(planInput);
+  const instant = z.string().datetime({ offset: true }).parse(asOf);
+  const localDate = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: plan.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(instant));
+  const histories = new Map<string, readonly TrainingSessionOutcome[]>();
+  for (const input of outcomeInputs) {
+    const sessionId = z.object({ expectedSessionId: z.uuid() }).parse(input).expectedSessionId;
+    const history = appendTrainingSessionOutcome(plan, histories.get(sessionId) ?? [], input);
+    histories.set(sessionId, history);
+  }
+  const counts = { planned: 0, completed: 0, skipped: 0, rescheduled: 0, missed: 0, unknown: 0 };
+  const evidenceIds: string[] = [];
+  for (const session of plan.sessions) {
+    if (session.scheduledOn > localDate) continue;
+    counts.planned++;
+    const latest = histories.get(session.id)?.filter((entry) => Date.parse(entry.recordedAt) <= Date.parse(instant)).at(-1);
+    counts[latest?.status ?? 'unknown']++;
+    if (latest) evidenceIds.push(latest.id);
+  }
+  return Object.freeze({
+    planVersionId: plan.id, asOf: instant, ...counts,
+    completionRate: counts.planned ? counts.completed / counts.planned : null,
+    evidenceIds: Object.freeze(evidenceIds.sort()),
   });
 }
