@@ -91,3 +91,27 @@ end;
 $$;
 revoke all on function public.queue_approved_action(uuid,uuid,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.queue_approved_action(uuid,uuid,uuid,text,jsonb) to service_role;
+
+-- Recheck the approval inside the same transaction as each privileged
+-- transition. An exception also rolls back any provisional receipt or claim.
+create function public.require_current_action_approval()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  perform 1 from public.approvals p join public.actions a on a.id=p.action_id and a.user_id=p.user_id
+    where p.id=new.approval_id and p.user_id=new.user_id and p.action_id=new.action_id
+      and p.decision='approved' and p.required_aal='aal2'
+      and p.decided_at<=now() and p.expires_at>now()
+      and a.authority='agent_proposal' and a.approval_required and a.approval_state='approved'
+      and a.proposed_payload=new.typed_parameters and a.action_type=new.command_type
+      and a.required_capability=new.required_capability
+      and p.payload_hash=encode(sha256(convert_to(new.typed_parameters::text,'UTF8')),'hex')
+    for share of p,a;
+  if not found then raise exception 'action_approval_invalid'; end if;
+  return new;
+end;
+$$;
+revoke all on function public.require_current_action_approval() from public,anon,authenticated,service_role;
+create trigger require_current_action_approval before update of status on public.execution_requests
+for each row when (new.status in ('running','succeeded') and old.status is distinct from new.status
+  and new.authority='agent_proposal' and new.execution_mode='execute')
+execute function public.require_current_action_approval();

@@ -56,5 +56,28 @@ select ok(r.status='queued' and a.status='queued' and r.attempt_count=0 and r.co
   and r.policy_decision is null and not exists(select 1 from public.execution_receipts where execution_request_id=r.id),
   'One correlated request, no attempt or premature success')
 from public.execution_requests r join public.actions a on a.id=r.action_id where r.idempotency_key='ai85-request';
+select public.record_canonical_action_policy_decision(user_id,id,idempotency_key,
+  'sha256:'||repeat('a',64),'{"decision":"allow","reason":"authorised"}')
+from public.execution_requests where idempotency_key='ai85-request';
+update public.approvals set expires_at=now() where id='00000000-0000-4000-8000-000000001004';
+select throws_ok($$select public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)
+  from public.execution_requests where idempotency_key='ai85-request'$$,
+  'P0001','action_approval_invalid','Expired queued approval cannot be claimed');
+select ok(r.status='queued' and r.attempt_count=0 and a.status='queued','Denied claim leaves both states intact')
+from public.execution_requests r join public.actions a on a.id=r.action_id where r.idempotency_key='ai85-request';
+update public.approvals set expires_at=now()+interval '1 hour' where id='00000000-0000-4000-8000-000000001004';
+select is(public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)->>'kind','claimed','Current approval permits claim')
+from public.execution_requests where idempotency_key='ai85-request';
+update public.approvals set expires_at=now() where id='00000000-0000-4000-8000-000000001004';
+select throws_ok($query$
+ select public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,claim_token,
+   jsonb_build_object('contractVersion',1,'userId',user_id,'executionRequestId',id,
+     'idempotencyKey',idempotency_key,'requestFingerprint',request_fingerprint,
+     'policyDecision','allow','authority',authority,'channel',channel,'correlationId',correlation_id,
+     'policyReason','authorised','actionId',action_id,'kind','succeeded','attempt',attempt_count,
+     'actionType',command_type,'summary','Synthetic completion'))
+ from public.execution_requests where idempotency_key='ai85-request'
+$query$,'P0001','action_approval_invalid','Approval expired after claim cannot mark success');
+select is((select count(*) from public.execution_receipts where idempotency_key='ai85-request'),0::bigint,'Provisional receipt rolled back');
 select * from finish();
 rollback;
