@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { duplicateInventoryFindings } from './digital-estate-findings';
+import {
+  duplicateInventoryFindings,
+  fingerprintDuplicateInventoryFinding,
+} from './digital-estate-findings';
 
 const scanId = '10000000-0000-4000-8000-000000000001';
 const token = (value: string) => value.repeat(64);
@@ -34,4 +37,31 @@ describe('duplicate inventory observations', () => {
       duplicateInventoryFindings(scanId, [item, { ...item, pathToken: token('c'), sizeBytes: 13 }]),
     ).toThrow('inventory_hash_size_conflict');
   });
+});
+
+it('keeps the same duplicate fingerprint across scans and order, scoped to owner and device', () => {
+  const scope = {
+    userId: '10000000-0000-4000-8000-000000000002',
+    deviceId: '10000000-0000-4000-8000-000000000003',
+  };
+  const token = (value: string) => value.repeat(64);
+  const items = [
+    { pathToken: token('b'), sizeBytes: 12, sha256: token('a') },
+    { pathToken: token('c'), sizeBytes: 12, sha256: token('a') },
+  ];
+  const first = duplicateInventoryFindings(scanId, items)[0]!;
+  const second = duplicateInventoryFindings(
+    '10000000-0000-4000-8000-000000000004',
+    [...items].reverse(),
+  )[0]!;
+  const key = fingerprintDuplicateInventoryFinding(scope, first);
+  expect(fingerprintDuplicateInventoryFinding(scope, second)).toBe(key);
+  expect(
+    fingerprintDuplicateInventoryFinding({ ...scope, deviceId: scope.userId }, second),
+  ).not.toBe(key);
+  const changed = duplicateInventoryFindings(scanId, [
+    ...items,
+    { pathToken: token('d'), sizeBytes: 12, sha256: token('a') },
+  ])[0]!;
+  expect(fingerprintDuplicateInventoryFinding(scope, changed)).not.toBe(key);
 });
