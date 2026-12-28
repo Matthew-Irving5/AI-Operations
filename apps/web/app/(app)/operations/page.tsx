@@ -1,3 +1,4 @@
+import { orderOperationsQueue } from '../../../lib/operations-view';
 import { operationsData, queueJobsData } from '../../../lib/platform-data';
 import { CancelRun } from './cancel-run';
 
@@ -39,7 +40,7 @@ export default async function OperationsPage() {
           <p>
             {data.queued} queued job{data.queued === 1 ? '' : 's'} awaiting a worker lease.
           </p>
-          {jobs.map((job) => (
+          {orderOperationsQueue(jobs).map((job) => (
             <article className="card" key={job.id}>
               <div className="label">
                 {job.status} · priority {job.priority} · attempt {job.attempt_count}
