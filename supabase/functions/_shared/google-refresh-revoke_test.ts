@@ -12,38 +12,36 @@ import {
 
 const userId = "11111111-1111-4111-8111-000000000001";
 const connectionId = "22222222-2222-4222-8222-000000000002";
-const envNames = [
-  "APP_TOKEN_ENCRYPTION_KEY",
-  "GOOGLE_OAUTH_CLIENT_ID",
-  "GOOGLE_OAUTH_CLIENT_SECRET",
-];
-
 async function withFixtureCredentials(
-  run: (encrypted: string) => Promise<void>,
+  run: (
+    encrypted: string,
+    readEnv: (name: string) => string | undefined,
+  ) => Promise<void>,
 ) {
   const bytes = new Uint8Array(32);
-  Deno.env.set(envNames[0], btoa(String.fromCharCode(...bytes)));
-  Deno.env.set(envNames[1], "fixture-client");
-  Deno.env.set(envNames[2], "fixture-secret");
-  try {
-    const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, [
-      "encrypt",
-    ]);
-    const iv = new Uint8Array(12);
-    const encrypted = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv },
-      key,
-      new TextEncoder().encode("fixture-refresh"),
-    );
-    const encode = (value: Uint8Array) => btoa(String.fromCharCode(...value));
-    await run(encode(iv) + "." + encode(new Uint8Array(encrypted)));
-  } finally {
-    for (const name of envNames) Deno.env.delete(name);
-  }
+  const values: Record<string, string> = {
+    APP_TOKEN_ENCRYPTION_KEY: btoa(String.fromCharCode(...bytes)),
+    GOOGLE_OAUTH_CLIENT_ID: "fixture-client",
+    GOOGLE_OAUTH_CLIENT_SECRET: "fixture-secret",
+  };
+  const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, [
+    "encrypt",
+  ]);
+  const iv = new Uint8Array(12);
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    new TextEncoder().encode("fixture-refresh"),
+  );
+  const encode = (value: Uint8Array) => btoa(String.fromCharCode(...value));
+  await run(
+    encode(iv) + "." + encode(new Uint8Array(encrypted)),
+    (name) => values[name],
+  );
 }
 
 Deno.test("expired Google refresh disables only its connection without reading history", async () => {
-  await withFixtureCredentials(async (encrypted) => {
+  await withFixtureCredentials(async (encrypted, readEnv) => {
     const requests: Array<
       { path: string; method: string; body: unknown; url: URL }
     > = [];
@@ -83,6 +81,7 @@ Deno.test("expired Google refresh disables only its connection without reading h
       () =>
         syncGoogleConnection({
           database: db,
+          readEnv,
           connectionId,
           fetchImpl: (input) => {
             provider.push(String(input));
@@ -123,7 +122,7 @@ Deno.test("expired Google refresh disables only its connection without reading h
 });
 
 Deno.test("repeated Google revoke never recontacts provider after credential deletion", async () => {
-  await withFixtureCredentials(async (encrypted) => {
+  await withFixtureCredentials(async (encrypted, readEnv) => {
     let credential: string | null = encrypted;
     let status = "connected";
     const db = createClient("https://fixture.invalid", "fixture", {
@@ -163,7 +162,7 @@ Deno.test("repeated Google revoke never recontacts provider after credential del
         assertEquals(String(input), "https://oauth2.googleapis.com/revoke");
         providerCalls++;
         return Promise.resolve(Response.json({}));
-      });
+      }, readEnv);
     const first = await revoke();
     const second = await revoke();
     assertEquals(first.status, "revoked");
