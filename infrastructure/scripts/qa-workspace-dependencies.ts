@@ -13,6 +13,7 @@ export const localSupabaseWorkspaceFiles = [
   'packages/contracts/src/health-plan.ts',
   'packages/contracts/src/finance-opportunities.ts',
   'packages/contracts/src/finance-offer.ts',
+  'packages/contracts/src/finance-offer-source.ts',
   'packages/contracts/src/finance-account-eligibility.ts',
   'packages/contracts/src/finance-offer-decision.ts',
   'packages/contracts/src/procurement.ts',
