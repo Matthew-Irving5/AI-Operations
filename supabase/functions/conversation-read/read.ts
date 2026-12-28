@@ -1,11 +1,13 @@
 import { z } from "npm:zod@4.6.6";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
 import { compactLinks, type LinkValidator } from "./links.ts";
+import { searchConversations, searchInput } from "./search.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
 const cursor = z.strictObject({ at: timestamp, id: z.uuid() });
 const limit = z.int().min(1).max(100).default(25);
 const query = z.discriminatedUnion("operation", [
+  searchInput,
   z.strictObject({
     operation: z.literal("list"),
     limit,
@@ -67,6 +69,7 @@ export async function readPage(
     return Response.json({ code: "invalid_page" }, { status: 400 });
   }
   const page = input.data;
+  if (page.operation === "search") return searchConversations(db, owner, page);
   const owned = db.from("conversations").select(columns).eq("user_id", owner);
   if (page.operation === "list") {
     const q = owned.order("last_message_at", {
