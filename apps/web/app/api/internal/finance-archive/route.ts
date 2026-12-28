@@ -1,4 +1,5 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { readArchiveUploadBody } from '../../../../lib/archive-upload-body';
 import { NextResponse } from 'next/server';
 import {
   buildArchiveObjectKey,
@@ -138,29 +139,19 @@ export async function POST(request: Request) {
     );
   }
   const fileName = request.headers.get('x-file-name') ?? 'statement.csv';
-  let content: Uint8Array;
-  try {
-    content = new Uint8Array(await request.arrayBuffer());
-  } catch {
+  const body = await readArchiveUploadBody(request);
+  if (!body.ok) {
+    const oversized = body.code === 'too_large';
     return failure(
       requestId,
-      'archive_body_read_failed',
-      400,
+      body.code === 'read_failed' ? 'archive_body_read_failed' : 'archive_body_size_invalid',
+      oversized ? 413 : 400,
       'archive.request_body',
-      'The finance archive gateway could not read the statement body.',
-      'Retry the import with the controlled CSV still held in the Finance form.',
+      `The finance archive body must contain 1 to ${MAX_ARCHIVE_BYTES} bytes and match its declared length.`,
+      'Retry with the controlled CSV from the Finance import flow.',
     );
   }
-  if (content.length === 0 || content.length > MAX_ARCHIVE_BYTES) {
-    return failure(
-      requestId,
-      'archive_body_size_invalid',
-      content.length > MAX_ARCHIVE_BYTES ? 413 : 400,
-      'archive.request_body',
-      `The finance archive body must be between 1 byte and ${MAX_ARCHIVE_BYTES} bytes.`,
-      'Use a non-empty controlled CSV under the 1 MB safety limit.',
-    );
-  }
+  const content = body.content;
   const computedDigest = await sha256Hex(content);
   if (!constantTimeEqual(computedDigest, digest.toLowerCase())) {
     return failure(
