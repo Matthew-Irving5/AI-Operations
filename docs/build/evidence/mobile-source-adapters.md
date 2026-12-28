@@ -38,3 +38,22 @@ collection window without silent truncation.
 - Database pgTAP fixtures cover all typed schemas, timestamp/null handling, exact Health/Screen Time
   preservation, explicit normalization, RLS, reprocessing idempotency, malformed adapter payloads,
   raw retention, and absence of workflow/action/notification side effects.
+
+## Health capture freshness
+
+Health promotion records the health source's client capture timestamp as
+`last_source_at`, falling back to the snapshot capture timestamp when the
+source timestamp is absent. A capture later than receipt is capped at receipt
+for freshness purposes. The immutable snapshot retains the submitted values.
+`last_success_at` records receipt time separately.
+
+At promotion, capture coverage older than 36 hours is marked stale against
+the 24-hour expected cadence. A delayed upload cannot replace newer capture
+coverage. Stale coverage lowers confidence and cannot establish inactivity.
+Stored freshness is recalculated on promotion, so consumers must also check
+the timestamp when deciding whether coverage is current.
+
+Existing freshness rows are corrected on their next promotion. No historical
+backfill is applied because legacy Apple Health imports can have different
+timestamp semantics. Synthetic pgTAP coverage is in
+`supabase/tests/mobile_capture_freshness.sql`.
