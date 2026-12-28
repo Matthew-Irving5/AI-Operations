@@ -1,4 +1,5 @@
 import type { ActionProposal, ManagerCode } from '@ai-operations/contracts';
+export * from './finance-offer-ranking';
 export * from './orchestrator';
 export * from './registry';
 export * from './digital-estate-scan-delta';
