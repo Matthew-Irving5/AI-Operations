@@ -1,5 +1,6 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { NextResponse } from 'next/server';
+import { verifyArchiveObject } from '../../../../lib/archive-readback';
 import {
   buildArchiveObjectKey,
   constantTimeEqual,
@@ -199,6 +200,24 @@ export async function POST(request: Request) {
       'Retry once; if it repeats, provide the request ID for R2 investigation. No database statement was created.',
     );
   }
+  const verified = await verifyArchiveObject(bucket, objectKey, {
+    environment: env.APP_ENV,
+    userId,
+    sha256: computedDigest,
+    bytes: content.length,
+    mimeType: 'text/csv',
+  });
+  if (!verified.ok) {
+    return failure(
+      requestId,
+      'archive_storage_verification_failed',
+      502,
+      'archive.storage_readback',
+      'The private archive object could not be verified against the submitted bytes and metadata.',
+      'Retry the controlled import; no verified archive reference was returned.',
+    );
+  }
+
   return NextResponse.json(
     { key: objectKey, bytes: content.length },
     { status: 201, headers: { 'x-request-id': requestId } },
