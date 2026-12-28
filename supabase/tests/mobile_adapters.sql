@@ -1,5 +1,5 @@
 begin;
-select plan(77);
+select plan(79);
 
 insert into public.apple_bridge_devices(id, user_id, label, token_hash, token_prefix)
 values ('00000000-0000-4000-8000-000000000301',
@@ -328,6 +328,20 @@ select is((select count(*) from public.mobile_record_adaptations
   where record_internal_id=(select id from public.mobile_ingestion_records
     where record_id='31000000-0000-4000-8000-000000000007') and status='rejected'),
   1::bigint, 'The seeded transient state records one rejected adaptation');
+-- Preserve complete rows, including provenance correlation and raw identity,
+-- across a mixed successful/rejected snapshot replay.
+create temporary table ai79_success_before as
+select to_jsonb(r) as raw_record, to_jsonb(a) as adaptation, to_jsonb(c) as canonical
+from public.mobile_ingestion_records r
+join public.mobile_record_adaptations a on a.record_internal_id = r.id
+join public.mobile_calendar_event_items c on c.id = a.derived_row_id
+where r.record_id = '31000000-0000-4000-8000-000000000002'
+  and a.adapter_name = 'calendar' and a.adapter_version = 'v1' and a.status = 'adapted';
+create temporary table ai79_raw_before as
+select to_jsonb(r) as raw_record, to_jsonb(s) as snapshot
+from public.mobile_ingestion_records r
+join public.mobile_snapshots s on s.id = r.snapshot_internal_id
+where r.record_id = '31000000-0000-4000-8000-000000000007';
 select is(public.adapt_mobile_snapshot(repeat('3', 64),
   '30000000-0000-4000-8000-000000000001')->>'adapted', '1',
   'Retry adapts the previously rejected record from the same raw snapshot');
@@ -355,6 +369,21 @@ select is((select count(*) from public.mobile_calendar_event_items
       where record_id='31000000-0000-4000-8000-000000000007')
       and adapter_name='calendar' and adapter_version='v1'), 2::bigint,
   'Successful retry replay leaves one canonical row and one provenance row');
+
+select ok((select count(*) from ai79_success_before) = 1 and exists(
+  select 1 from ai79_success_before b
+  join public.mobile_ingestion_records r on to_jsonb(r) = b.raw_record
+  join public.mobile_record_adaptations a on a.record_internal_id = r.id
+    and to_jsonb(a) = b.adaptation
+  join public.mobile_calendar_event_items c on c.id = a.derived_row_id
+    and to_jsonb(c) = b.canonical
+), 'Mixed replay preserves the successful raw record, correlation and canonical row');
+select ok((select count(*) from ai79_raw_before) = 1 and exists(
+  select 1 from ai79_raw_before b
+  join public.mobile_ingestion_records r on to_jsonb(r) = b.raw_record
+  join public.mobile_snapshots s on s.id = r.snapshot_internal_id
+    and to_jsonb(s) = b.snapshot
+), 'Recovered record retains its immutable raw and snapshot identity');
 
 -- Unknown Health metrics remain raw evidence and never become canonical samples.
 select public.ingest_mobile_snapshot(
