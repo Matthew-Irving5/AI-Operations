@@ -5017,6 +5017,7 @@ export type Database = {
           dedupe_key: string;
           delivery_context: NonNullable<Json>;
           gmail_message_id: string | null;
+          gmail_thread_id: string | null;
           id: string;
           last_error: string | null;
           lease_expires_at: string | null;
@@ -5037,6 +5038,7 @@ export type Database = {
           dedupe_key: string;
           delivery_context?: NonNullable<Json>;
           gmail_message_id?: string | null;
+          gmail_thread_id?: string | null;
           id?: string;
           last_error?: string | null;
           lease_expires_at?: string | null;
@@ -5057,6 +5059,7 @@ export type Database = {
           dedupe_key?: string;
           delivery_context?: NonNullable<Json>;
           gmail_message_id?: string | null;
+          gmail_thread_id?: string | null;
           id?: string;
           last_error?: string | null;
           lease_expires_at?: string | null;
@@ -7081,6 +7084,15 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      acknowledge_gmail_delivery: {
+        Args: {
+          p_message_id: string;
+          p_notification_id: string;
+          p_thread_id: string;
+          p_worker_id: string;
+        };
+        Returns: undefined;
+      };
       adapt_mobile_record_v1: { Args: { p_record_id: string }; Returns: string };
       adapt_mobile_reminder_v2: { Args: { p_record_id: string }; Returns: string };
       adapt_mobile_snapshot: {
@@ -7265,6 +7277,7 @@ export type Database = {
           dedupe_key: string;
           delivery_context: NonNullable<Json>;
           gmail_message_id: string | null;
+          gmail_thread_id: string | null;
           id: string;
           last_error: string | null;
           lease_expires_at: string | null;
@@ -7485,6 +7498,7 @@ export type Database = {
           dedupe_key: string;
           delivery_context: NonNullable<Json>;
           gmail_message_id: string | null;
+          gmail_thread_id: string | null;
           id: string;
           last_error: string | null;
           lease_expires_at: string | null;

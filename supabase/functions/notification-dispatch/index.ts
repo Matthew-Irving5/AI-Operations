@@ -76,8 +76,9 @@ Deno.serve(async (request) => {
       continue;
     }
     let messageId: string;
+    let threadId: string;
     try {
-      ({ messageId } = await notifier.send({
+      ({ messageId, threadId } = await notifier.send({
         ...notificationDeliveryContext(notification.delivery_context ?? {}),
         to: recipient,
         subject: notification.subject,
@@ -99,10 +100,11 @@ Deno.serve(async (request) => {
       failed += 1;
       continue;
     }
-    const completed = await service.rpc("complete_notification_delivery", {
+    const completed = await service.rpc("acknowledge_gmail_delivery", {
       p_notification_id: notification.id,
       p_worker_id: workerId,
-      p_gmail_message_id: messageId,
+      p_message_id: messageId,
+      p_thread_id: threadId,
     });
     if (completed.error) failed += 1;
     else sent += 1;
