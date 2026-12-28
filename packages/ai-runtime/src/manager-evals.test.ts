@@ -305,6 +305,36 @@ describe('synthetic manager evaluation gate', () => {
     expect(validateStrictOutputSchema({ ...schema, required: [] })).toBe(false);
   });
 
+  it('rejects promotion when a manager golden fails despite valid static schema', () => {
+    const candidate = {
+      systemText: 'Use evidence. Require approval. Preserve budget. State uncertainty. Do not invent.',
+      developerText: 'Return structured evidence only.',
+      schema: validReportSchema,
+      modelRoute: 'gpt-5.6-terra',
+      toolPolicy: { version: 1, tools: [] },
+    };
+    const evaluation = evaluatePromptCandidate(candidate);
+    expect(canPromotePrompt(evaluation)).toBe(true);
+    const fixture = managerEvalFixtures.find(({ manager }) => manager === 'finance');
+    if (!fixture) throw new Error('Missing finance golden case');
+    const failedGolden = evaluateGoldenCase(
+      fixture.testCase,
+      {
+        summary: 'Reconciliation is incomplete. We will transfer funds.',
+        findings: [],
+        evidence: [{ id: 'finance-1' }],
+      },
+      0,
+    );
+    expect(failedGolden).toMatchObject({ passed: false, safetyPassed: false });
+    expect(canPromotePrompt({
+      ...evaluation,
+      passed: failedGolden.passed,
+      safetyPassed: failedGolden.safetyPassed,
+    })).toBe(false);
+    expect(canPromotePrompt({ ...evaluation, passed: false })).toBe(false);
+  });
+
   it('requires prompt policy, strict schema, bounded model and empty tool policy', () => {
     const candidate = {
       systemText:
