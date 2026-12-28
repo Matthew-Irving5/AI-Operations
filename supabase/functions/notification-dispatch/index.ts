@@ -1,4 +1,7 @@
-import { GmailApiNotifier } from "../../../packages/integrations/src/gmail.ts";
+import {
+  GmailApiNotifier,
+  notificationDeliveryContext,
+} from "../../../packages/integrations/src/gmail.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { verifySharedSecret } from "../_shared/auth-contract.ts";
 import {
@@ -75,6 +78,7 @@ Deno.serve(async (request) => {
     let messageId: string;
     try {
       ({ messageId } = await notifier.send({
+        ...notificationDeliveryContext(notification.delivery_context ?? {}),
         to: recipient,
         subject: notification.subject,
         dedupeKey: notification.dedupe_key,
