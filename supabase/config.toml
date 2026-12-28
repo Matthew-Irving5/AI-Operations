@@ -15,6 +15,7 @@ verify_jwt = false
 import_map = "./functions/deno.json"
 
 [functions.notification-dispatch]
+import_map = "./functions/notification-dispatch/deno.json"
 verify_jwt = false
 [functions.notification-test]
 verify_jwt = true

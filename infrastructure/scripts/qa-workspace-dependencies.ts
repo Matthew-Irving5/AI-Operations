@@ -40,6 +40,7 @@ export const localSupabaseWorkspaceFiles = [
   'packages/ai-runtime/src/index.ts',
   'packages/ai-runtime/src/eval.ts',
   'packages/ai-runtime/src/manager-eval-fixtures.ts',
+  'packages/integrations/src/gmail.ts',
   'packages/observability/src/index.ts',
   'packages/test-fixtures/src/agent-runtime.ts',
 ] as const;
