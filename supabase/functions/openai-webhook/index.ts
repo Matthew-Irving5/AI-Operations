@@ -300,7 +300,11 @@ Deno.serve(async (request) => {
   }
   const validated = validateReportOutput(parsed, new Set(evidenceIds));
   const actionsAllowed = validated
-    ? allowsWebhookActions(trace.workflow, validated.actions, allowedActionTypes)
+    ? allowsWebhookActions(
+      trace.workflow,
+      validated.actions,
+      allowedActionTypes,
+    )
     : false;
   const usage = redactedProviderUsage(responseResult);
   if (!usage.has_complete_usage || !callData.model_pricing_id) {

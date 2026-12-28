@@ -1564,6 +1564,38 @@ export type Database = {
           },
         ];
       };
+      conversation_read_receipts: {
+        Row: {
+          conversation_id: string;
+          item_id: string;
+          item_kind: string;
+          read_at: string;
+          user_id: string;
+        };
+        Insert: {
+          conversation_id: string;
+          item_id: string;
+          item_kind: string;
+          read_at?: string;
+          user_id: string;
+        };
+        Update: {
+          conversation_id?: string;
+          item_id?: string;
+          item_kind?: string;
+          read_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'conversation_read_receipts_conversation_id_user_id_fkey';
+            columns: ['conversation_id', 'user_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id', 'user_id'];
+          },
+        ];
+      };
       conversations: {
         Row: {
           contract_version: number;
@@ -7499,6 +7531,15 @@ export type Database = {
       consume_mfa_action_gate: {
         Args: { p_action_key: string; p_gate_id: string };
         Returns: boolean;
+      };
+      conversation_unread: {
+        Args: {
+          p_conversation_id: string;
+          p_seen_attention: string[];
+          p_seen_messages: string[];
+          p_user_id: string;
+        };
+        Returns: Json;
       };
       create_apple_bridge_device_from_mfa_gate: {
         Args: {

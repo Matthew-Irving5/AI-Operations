@@ -1,11 +1,34 @@
 import { strict as assert } from "node:assert";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { readPage } from "./read.ts";
+import { searchInput } from "./search.ts";
 import { conversationEntityLinkSchema } from "./links_test_fixture.ts";
 
 const id = (n: number) =>
   "11111111-1111-4111-8111-" + String(n).padStart(12, "0");
 const owner = id(500);
+
+Deno.test("search rejects every embedded ASCII control and wildcard", () => {
+  for (
+    const code of [...Array.from({ length: 32 }, (_, index) => index), 127]
+  ) {
+    assert.equal(
+      searchInput.safeParse({
+        operation: "search",
+        query: "a" + String.fromCharCode(code) + "b",
+      }).success,
+      false,
+    );
+  }
+  assert.equal(
+    searchInput.safeParse({ operation: "search", query: "a*b" }).success,
+    false,
+  );
+  assert.equal(
+    searchInput.safeParse({ operation: "search", query: "café 🌍" }).success,
+    true,
+  );
+});
 const chat = (n: number, user = owner) => ({
   id: id(n),
   user_id: user,
