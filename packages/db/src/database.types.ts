@@ -7796,6 +7796,22 @@ export type Database = {
         Args: { p_canonical_hash: string; p_external_id: string; p_source_modified_at: string };
         Returns: string;
       };
+      owned_delivery_state: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          action_id: string;
+          conversation_id: string;
+          delivery_status: string;
+          notification_id: string;
+          owner_id: string;
+          provider_message_id: string;
+          provider_thread_id: string;
+          recorded_at: string;
+          report_id: string;
+          run_id: string;
+          sent_at: string;
+        }[];
+      };
       production_onboarding_complete: { Args: { p_user_id: string }; Returns: boolean };
       promote_mobile_health_snapshot: {
         Args: { p_snapshot_id: string; p_token_hash: string };
