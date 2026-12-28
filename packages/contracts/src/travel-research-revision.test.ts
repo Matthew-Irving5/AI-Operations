@@ -1,3 +1,4 @@
+import { normalizeTravelResearchResult } from './travel-research-result.ts';
 import { expect, it } from 'vitest';
 import { travelResearchRevisionSchema } from './travel-research-revision.ts';
 const ids = [
@@ -132,4 +133,23 @@ it('allows explicitly unresearched options without inventing evidence', () => {
       options: [{ itineraryId, evidenceIds: [] }],
     }).success,
   ).toBe(true);
+});
+
+it('accepts researched revisions only for the requested trip owner and revision', () => {
+  const reference = { userId, tripId, tripRevision: 1 };
+  const result = { status: 'researched', revision: snapshot };
+  expect(normalizeTravelResearchResult(reference, result)).toMatchObject({
+    status: 'researched',
+    reference,
+    revision: snapshot,
+  });
+  expect(normalizeTravelResearchResult({ ...reference, tripRevision: 2 }, result)).toEqual({
+    status: 'degraded',
+    reference: { ...reference, tripRevision: 2 },
+    reason: 'revision_mismatch',
+  });
+  expect(normalizeTravelResearchResult({ ...reference, userId: tripId }, result)).toMatchObject({
+    status: 'degraded',
+    reason: 'revision_mismatch',
+  });
 });
