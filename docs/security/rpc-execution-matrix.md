@@ -55,6 +55,7 @@ trigger functions that PostgreSQL invokes through their trigger—not RPCs:
 - `claim_job_queue_internal(text,integer,uuid)` (only the two service-role worker RPCs invoke it)
 - `enforce_notification_user_recipient()` (PostgreSQL invokes this trigger; it is not an RPC.)
 - `prevent_model_pricing_version_mutation()` (PostgreSQL invokes this trigger; it is not an RPC.)
+- `bind_notification_context()` (Trigger only. Binds notification sources to their owner and derives trusted reply headers.)
 - `enforce_conversation_link_owner()` (Trigger only. Checks the message and linked entity against the conversation owner.)
 - `enforce_training_session_outcome()` (PostgreSQL invokes this trigger to validate append-only revisions.)
 - `resume_inter_agent_source_run(uuid)` (called only inside the server-owned delegation lifecycle.)
