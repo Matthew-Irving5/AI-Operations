@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { rankFinanceOffers } from './finance-offer-ranking';
+import { rankFinanceOffers, rankFinanceOfferSources } from './finance-offer-ranking';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const asOf = '2026-07-01T11:00:00Z';
@@ -67,4 +67,46 @@ it('uses risk, effort and stable IDs to break ties and rejects duplicate IDs', (
   expect(() => rankFinanceOffers([candidate(1, 10000), candidate(1, 20000)], asOf)).toThrow(
     'duplicate_finance_offer',
   );
+});
+
+it('normalizes source evidence before ranking and applies account policy', () => {
+  const sourceCandidate = (n: number) => {
+    const { offer, ...account } = candidate(n, 10000);
+    return {
+      ...account,
+      source: {
+        offer,
+        promotionState: 'open' as 'open' | 'closed' | 'unknown',
+        stateVerification: 'verified' as const,
+        merchantTerms: [{ text: 'UK purchases only', verification: 'verified' as const }],
+      },
+    };
+  };
+  const open = sourceCandidate(1);
+  const closed = sourceCandidate(2);
+  closed.source.promotionState = 'closed';
+  const expired = sourceCandidate(3);
+  expired.source.offer.deadline = asOf;
+  const indicative = sourceCandidate(4);
+  indicative.source.promotionState = 'unknown';
+  const accountUnknown = { ...sourceCandidate(5), historyComplete: false };
+  const result = rankFinanceOfferSources([open, closed, expired, indicative, accountUnknown], asOf);
+  expect(result.ranked.map((entry) => entry.offerId)).toEqual([id(1)]);
+  expect(result.excluded).toEqual([id(2), id(3)]);
+  expect(result.unknown).toEqual([id(4), id(5)]);
+  expect(() =>
+    rankFinanceOfferSources(
+      [
+        open,
+        {
+          ...closed,
+          source: {
+            ...closed.source,
+            offer: open.source.offer,
+          },
+        },
+      ],
+      asOf,
+    ),
+  ).toThrow('duplicate_finance_offer');
 });
