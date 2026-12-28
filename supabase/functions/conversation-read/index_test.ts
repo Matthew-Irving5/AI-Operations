@@ -200,3 +200,69 @@ Deno.test("invalid filters and an inaccessible conversation never fetch messages
   );
   assert.equal(calls, 1);
 });
+
+Deno.test("unread checkpoint sends explicit IDs for the authenticated owner only", async () => {
+  let calls = 0;
+  const db = createClient("https://fixture.invalid", "fixture", {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      fetch: (input, init) => {
+        calls++;
+        assert.ok(String(input).endsWith("/rpc/conversation_unread"));
+        assert.deepEqual(JSON.parse(String(init?.body)), {
+          p_user_id: owner,
+          p_conversation_id: chat.id,
+          p_seen_messages: [id(1)],
+          p_seen_attention: [],
+        });
+        return Promise.resolve(
+          Response.json({
+            count: 1,
+            items: [{ kind: "attention", id: id(2) }],
+          }),
+        );
+      },
+    },
+  });
+  const body = {
+    operation: "unread",
+    conversationId: chat.id,
+    seenMessages: [id(1)],
+  };
+  const response = await readPage(db, owner, body);
+  assert.deepEqual(await response.json(), {
+    count: 1,
+    items: [{ kind: "attention", id: id(2) }],
+  });
+  for (
+    const patch of [{ userId: owner }, {
+      seenAttention: Array(100).fill(id(2)),
+    }, { seenMessages: ["invalid"] }]
+  ) {
+    assert.equal(
+      (await readPage(db, owner, { ...body, ...patch })).status,
+      400,
+    );
+  }
+  assert.equal(calls, 1);
+});
+
+Deno.test("unread summary rejects private fields and inconsistent counts", async () => {
+  for (
+    const result of [{ count: 1, items: [] }, {
+      count: 0,
+      items: [],
+      trace: "private",
+    }]
+  ) {
+    const response = await readPage(client(() => result), owner, {
+      operation: "unread",
+      conversationId: chat.id,
+    });
+    assert.equal(response.status, 502);
+  }
+});
