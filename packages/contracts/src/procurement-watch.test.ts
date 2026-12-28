@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { procurementWatchSchema, validateProcurementWatchDecision } from './procurement-watch.ts';
+import {
+  compareProcurementWatchObservation,
+  procurementWatchSchema,
+  validateProcurementWatchDecision,
+} from './procurement-watch.ts';
 const hard = { kind: 'hard', id: 'battery-life_1', label: 'Battery life' };
 const preference = { ...hard, kind: 'preference' };
 
@@ -119,4 +123,74 @@ it('rejects mismatched decisions, currency, invalid thresholds and purchase inst
     false,
   );
   expect(procurementWatchSchema.safeParse({ ...watch, action: 'purchase' }).success).toBe(false);
+});
+
+it('compares only fresh all-in offers against the inclusive threshold', () => {
+  const source = { sourceUrl: url, observedAt: time };
+  const observation = { status: 'available', candidateId: 'a', source, offer };
+  expect(
+    compareProcurementWatchObservation(
+      { ...watch, threshold: { ...watch.threshold, amountMinor: 2150 } },
+      reference,
+      observation,
+      now,
+      7_200_000,
+    ),
+  ).toEqual({
+    status: 'condition_met',
+    totalMinor: 2150,
+    currency: 'GBP',
+    authority: 'observe_only',
+  });
+  expect(
+    compareProcurementWatchObservation(watch, reference, observation, now, 7_200_000),
+  ).toMatchObject({ status: 'condition_not_met', totalMinor: 2150 });
+  expect(
+    compareProcurementWatchObservation(
+      { ...watch, state: 'paused' },
+      reference,
+      observation,
+      now,
+      7_200_000,
+    ),
+  ).toMatchObject({ status: 'inactive', state: 'paused' });
+});
+
+it('never alerts for unavailable, stale, unknown-cost or out-of-stock observations', () => {
+  const source = { sourceUrl: url, observedAt: time };
+  const observation = { status: 'available', candidateId: 'a', source, offer };
+  expect(
+    compareProcurementWatchObservation(watch, reference, { status: 'unavailable' }, now, 7_200_000),
+  ).toMatchObject({ status: 'degraded', reason: 'source_unavailable' });
+  expect(
+    compareProcurementWatchObservation(
+      watch,
+      reference,
+      { status: 'out_of_stock', candidateId: 'a', source },
+      now,
+      7_200_000,
+    ),
+  ).toMatchObject({ status: 'out_of_stock' });
+  expect(compareProcurementWatchObservation(watch, reference, observation, now, 1)).toMatchObject({
+    status: 'degraded',
+    reason: 'source_not_current',
+  });
+  expect(
+    compareProcurementWatchObservation(
+      watch,
+      reference,
+      { ...observation, offer: { ...offer, deliveryMinor: null } },
+      now,
+      7_200_000,
+    ),
+  ).toMatchObject({ status: 'degraded', reason: 'all_in_cost_unknown' });
+  expect(
+    compareProcurementWatchObservation(
+      watch,
+      reference,
+      { ...observation, offer: { ...offer, currency: 'USD' } },
+      now,
+      7_200_000,
+    ),
+  ).toMatchObject({ status: 'degraded', reason: 'currency_mismatch' });
 });
