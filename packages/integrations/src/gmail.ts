@@ -17,6 +17,19 @@ const sourcesSchema = z.strictObject({
   runId: z.uuid().optional(),
 });
 
+const contextSchema = sourcesSchema.extend({
+  replyMessageId: z.uuid().optional(),
+  reply: replySchema.optional(),
+});
+
+export function notificationDeliveryContext(value: unknown) {
+  const result = contextSchema.safeParse(value);
+  if (!result.success) throw new Error('notification_context_invalid');
+  const { replyMessageId, reply, ...sources } = result.data;
+  if (Boolean(reply) !== Boolean(replyMessageId) || (reply && !sources.conversationId))
+    throw new Error('notification_context_invalid');
+  return reply ? { sources, reply } : { sources };
+}
 export const notificationRecipient = 'matthewirving99@gmail.com';
 export type GmailMessage = Readonly<{
   to: string;

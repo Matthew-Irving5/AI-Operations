@@ -9,6 +9,7 @@ create temporary table rpc_security_expected (
 ) on commit drop;
 
 insert into rpc_security_expected values
+  ('public.bind_notification_context()', false, false, false),
   ('public.enforce_conversation_link_owner()', false, false, false),
   ('public.enforce_training_session_outcome()', false, false, false),
   ('public.prevent_model_pricing_version_mutation()', false, false, false),

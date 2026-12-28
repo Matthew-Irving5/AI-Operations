@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   GmailApiNotifier,
+  notificationDeliveryContext,
   MockGmailNotifier,
   notificationRecipient,
   renderGmailRequest,
@@ -112,4 +113,33 @@ it('blocks the actual transport credential even without a token prefix', async (
   await expect(sender.send({ ...intent, body: 'quoted synthetic-secret' })).rejects.toThrow(
     'notification_sensitive_content',
   );
+});
+
+it('keeps delivery source keys internal and pairs replies with a parent', () => {
+  const conversationId = '11111111-1111-4111-8111-111111111111';
+  const replyMessageId = '22222222-2222-4222-8222-222222222222';
+  const reply = { threadId: 'thread1', inReplyTo: '<parent@example.test>', references: [] };
+  expect(notificationDeliveryContext({ conversationId })).toEqual({ sources: { conversationId } });
+  const context = notificationDeliveryContext({ conversationId, replyMessageId, reply });
+  expect(context).toEqual({ sources: { conversationId }, reply });
+  const request = renderGmailRequest({
+    ...context,
+    to: notificationRecipient,
+    subject: '[AI Operations] Reply',
+    body: 'Synthetic',
+    dedupeKey: 'reply',
+  });
+  expect(request.threadId).toBe('thread1');
+  const mime = Buffer.from(request.raw, 'base64url').toString();
+  expect(mime).toContain('In-Reply-To: <parent@example.test>');
+  expect(mime).not.toContain(conversationId);
+  expect(mime).not.toContain(replyMessageId);
+  for (const invalid of [
+    { conversationId, reply },
+    { conversationId, replyMessageId },
+    { reply, replyMessageId },
+    { threadId: 'fake' },
+    { conversationId, replyMessageId, reply: { ...reply, threadId: 'bad\nheader' } },
+  ])
+    expect(() => notificationDeliveryContext(invalid)).toThrow('notification_context_invalid');
 });
