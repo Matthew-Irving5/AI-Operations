@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { trainingPlanVersionSchema, trainingSessionOutcomeSchema } from '@ai-operations/contracts';
 import { z } from 'zod';
 import { calculateTrainingAdherence } from './health-adherence';
@@ -76,6 +77,8 @@ export function appendTrainingReportHistory(history: readonly unknown[], candida
     asOf: string; narrative: ReturnType<typeof validateTrainingNarrative>;
   }[] = [];
   const ids = new Set<string>();
+  const planVersionIds = new Set<string>();
+  let previousPlan: ReturnType<typeof trainingPlanVersionSchema.parse> | undefined;
   for (const input of [...history, candidate]) {
     const snapshot = reportSnapshotSchema.parse(input);
     const plan = trainingPlanVersionSchema.parse(snapshot.plan);
@@ -84,12 +87,22 @@ export function appendTrainingReportHistory(history: readonly unknown[], candida
       prior.userId !== plan.userId || prior.planId !== plan.planId || plan.version < prior.version ||
       Date.parse(snapshot.asOf) <= Date.parse(prior.asOf)
     ))) throw new Error('training_report_history_conflict');
+    if (previousPlan) {
+      const sameVersion = plan.version === previousPlan.version;
+      if (sameVersion ? !isDeepStrictEqual(plan, previousPlan) :
+        plan.version !== previousPlan.version + 1 ||
+        plan.supersedesVersionId !== previousPlan.id || planVersionIds.has(plan.id)) {
+        throw new Error('training_report_plan_version_conflict');
+      }
+    }
     const narrative = validateTrainingNarrative(plan, snapshot.outcomes, snapshot.asOf, snapshot.narrative);
     reports.push(Object.freeze({
       id: snapshot.id, userId: plan.userId, planId: plan.planId, planVersionId: plan.id,
       version: plan.version, asOf: snapshot.asOf, narrative,
     }));
     ids.add(snapshot.id);
+    planVersionIds.add(plan.id);
+    previousPlan = plan;
   }
   return Object.freeze(reports);
 }
