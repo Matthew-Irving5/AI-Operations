@@ -1,5 +1,6 @@
 import { z } from "npm:zod@4.6.6";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
+import { compactLinks, type LinkValidator } from "./links.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
 const cursor = z.strictObject({ at: timestamp, id: z.uuid() });
@@ -59,6 +60,7 @@ export async function readPage(
   db: SupabaseClient,
   owner: string,
   body: unknown,
+  linkValidator: LinkValidator,
 ) {
   const input = query.safeParse(body);
   if (!input.success) {
@@ -116,9 +118,33 @@ export async function readPage(
   ) return unavailable();
   const items = rows.data.slice(0, page.limit);
   const last = items.at(-1);
+  let links: ReturnType<typeof compactLinks>;
+  try {
+    if (items.length) {
+      const result = await db.from("conversation_entity_links")
+        .select(
+          "id,user_id,conversation_id,message_id,entity_type,entity_id,relation,created_at",
+        )
+        .eq("user_id", owner).eq("conversation_id", page.conversationId)
+        .in("message_id", items.map((item) => item.id)).order("id").limit(1000);
+      if (
+        result.error || !Array.isArray(result.data) ||
+        result.data.length >= 1000
+      ) return unavailable();
+      links = compactLinks(
+        result.data,
+        owner,
+        page.conversationId,
+        items.map((item) => item.id),
+        linkValidator,
+      );
+    } else links = new Map();
+  } catch {
+    return unavailable();
+  }
   return Response.json({
     conversation: chat.data,
-    items,
+    items: items.map((item) => ({ ...item, links: links.get(item.id) ?? [] })),
     nextCursor: last && rows.data.length > page.limit
       ? { at: last.created_at, id: last.id }
       : null,
