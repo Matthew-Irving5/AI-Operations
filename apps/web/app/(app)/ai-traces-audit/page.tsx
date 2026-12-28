@@ -55,7 +55,7 @@ export default async function TracesPage() {
                   {trace.build_version ? ` · ${trace.build_version}` : ''}
                 </p>
               ) : null}
-              {trace.archive_reference ? <p>Archived payload metadata is available.</p> : null}
+              {trace.hasArchivedPayload ? <p>Archived payload metadata is available.</p> : null}
             </article>
           ))}
         </section>
