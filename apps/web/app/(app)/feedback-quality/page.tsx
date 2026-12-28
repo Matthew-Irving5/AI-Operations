@@ -25,6 +25,16 @@ export default async function FeedbackPage() {
                 {new Date(item.created_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
               </div>
               <h2>{item.reports?.title ?? 'Workflow feedback'}</h2>
+              {item.reports ? <p>Report type: {item.reports.report_type}</p> : null}
+              {item.reports?.workflow_runs ? (
+                <p>
+                  <a
+                    href={`/ai-traces-audit?correlation=${item.reports.workflow_runs.correlation_id}`}
+                  >
+                    View workflow trace
+                  </a>
+                </p>
+              ) : null}
               <p>
                 {item.positive ? 'Helpful' : 'Needs improvement'} ·{' '}
                 {item.categories.join(', ') || 'No categories'}

@@ -57,7 +57,13 @@ const feedbackSchema = z.object({
   categories: z.array(z.string()),
   status: z.string(),
   created_at: z.string(),
-  reports: z.object({ title: z.string() }).nullable(),
+  reports: z
+    .object({
+      title: z.string(),
+      report_type: z.string(),
+      workflow_runs: z.object({ correlation_id: z.string().uuid() }).nullable(),
+    })
+    .nullable(),
 });
 const scheduleSchema = z.object({
   id: z.string().uuid(),
@@ -349,7 +355,9 @@ export async function feedbackData(): Promise<PageData<z.infer<typeof feedbackSc
   const client = await createSupabaseServerClient();
   const { data, error } = await client
     .from('feedback')
-    .select('id,positive,categories,status,created_at,reports(title)')
+    .select(
+      'id,positive,categories,status,created_at,reports(title,report_type,workflow_runs(correlation_id))',
+    )
     .order('created_at', { ascending: false })
     .limit(50);
   return error
