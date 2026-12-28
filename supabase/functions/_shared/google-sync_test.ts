@@ -427,3 +427,38 @@ Deno.test("Drive refresh cannot re-enable a file deselected during provider fetc
     assertEquals(writes, []);
   }
 });
+
+Deno.test("Google role guards reject Calendar, Tasks, Drive and Gmail scope escalation", () => {
+  const personal = [...APPROVED_GOOGLE_SCOPES];
+  const mail = [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+  ];
+  const calendar = "https://www.googleapis.com/auth/calendar.readonly";
+  const tasks = "https://www.googleapis.com/auth/tasks";
+  for (const required of [calendar, tasks]) {
+    assertEquals(
+      hasExactGoogleScopes(personal.filter((scope) => scope !== required)),
+      false,
+    );
+    for (
+      const role of [
+        "ai_operations_mailbox",
+        "ai_operations_mailbox_staging",
+      ] as const
+    ) {
+      assertEquals(hasExactGoogleRoleScopes(role, [...mail, required]), false);
+    }
+  }
+  for (
+    const forbidden of [
+      "https://www.googleapis.com/auth/drive",
+      "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/gmail.send",
+    ]
+  ) {
+    assertEquals(hasExactGoogleScopes([...personal, forbidden]), false);
+  }
+});
