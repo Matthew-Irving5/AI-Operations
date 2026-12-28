@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { procurementDecisionRecordSchema } from './procurement.ts';
+import { procurementDecisionRecordSchema, procurementOfferSchema } from './procurement.ts';
 
 const timestamp = z.iso.datetime({ offset: true });
 const id = z.string().uuid();
@@ -65,3 +65,83 @@ export function validateProcurementWatchDecision(
 }
 
 export type ProcurementWatch = z.infer<typeof procurementWatchSchema>;
+
+const sourceUrl = z.url({ protocol: /^https$/ }).refine((value) => {
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
+});
+const observationSource = z.strictObject({ sourceUrl, observedAt: timestamp });
+const watchObservation = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('unavailable') }),
+  z.strictObject({
+    status: z.literal('out_of_stock'),
+    candidateId: z.string(),
+    source: observationSource,
+  }),
+  z.strictObject({
+    status: z.literal('available'),
+    candidateId: z.string(),
+    source: observationSource,
+    offer: procurementOfferSchema,
+  }),
+]);
+
+/** Compare only fresh sourced all-in prices. No result authorizes a purchase. */
+export function compareProcurementWatchObservation(
+  watchInput: unknown,
+  decisionInput: unknown,
+  observationInput: unknown,
+  asOf: string,
+  maxAgeMs: number,
+) {
+  const { watch, state, authority } = validateProcurementWatchDecision(
+    watchInput,
+    decisionInput,
+    asOf,
+  );
+  if (state !== 'eligible') return { status: 'inactive' as const, state, authority };
+  const degraded = (reason: string) => ({ status: 'degraded' as const, reason, authority });
+  const parsed = watchObservation.safeParse(observationInput);
+  if (!parsed.success) return degraded('invalid_observation');
+  const observation = parsed.data;
+  if (observation.status === 'unavailable') return degraded('source_unavailable');
+  if (observation.candidateId !== watch.candidateId) return degraded('candidate_mismatch');
+  const now = Date.parse(asOf);
+  const fresh = (value: string) => {
+    const age = now - Date.parse(value);
+    return Number.isSafeInteger(maxAgeMs) && maxAgeMs >= 0 && age >= 0 && age <= maxAgeMs;
+  };
+  if (!fresh(observation.source.observedAt)) return degraded('source_not_current');
+  if (observation.status === 'out_of_stock') return { status: 'out_of_stock' as const, authority };
+  const offer = observation.offer;
+  if (offer.currency !== watch.currency) return degraded('currency_mismatch');
+  if (
+    offer.priceType !== 'current_offer' ||
+    !offer.observedAt ||
+    !offer.sourceUrls.length ||
+    !fresh(offer.observedAt)
+  )
+    return degraded('price_not_current');
+  const components = [
+    offer.itemPriceMinor,
+    offer.deliveryMinor,
+    offer.requiredAccessoriesMinor,
+    offer.mandatoryFeesMinor,
+  ];
+  if (components.some((amount) => amount === null)) return degraded('all_in_cost_unknown');
+  const totalMinor = components.reduce<number>((sum, amount) => sum + (amount ?? 0), 0);
+  if (!Number.isSafeInteger(totalMinor)) return degraded('all_in_cost_invalid');
+  return {
+    status:
+      totalMinor <= watch.threshold.amountMinor
+        ? ('condition_met' as const)
+        : ('condition_not_met' as const),
+    totalMinor,
+    currency: watch.currency,
+    authority,
+  };
+}
