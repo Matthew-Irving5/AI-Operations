@@ -1,20 +1,37 @@
 import { tracesData } from '../../../lib/platform-data';
 
-export default async function TracesPage() {
-  const { data: traces, error } = await tracesData();
+export default async function TracesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ correlation?: string | string[] }>;
+}) {
+  const { correlation } = await searchParams;
+  const { data: traces, error } = await tracesData(correlation);
   return (
     <>
       <h1>AI Traces &amp; Audit</h1>
       <p className="notice">
         Trace payloads are redacted by default. Full sensitive payloads require fresh MFA.
       </p>
+      <form method="get">
+        <label htmlFor="trace-correlation">Correlation ID</label>
+        <input
+          id="trace-correlation"
+          name="correlation"
+          maxLength={36}
+          defaultValue={!error && typeof correlation === 'string' ? correlation : ''}
+        />
+        <button type="submit">Search traces</button> <a href="/ai-traces-audit">Clear search</a>
+      </form>
       {error ? (
         <p className="notice" role="alert">
           {error}
         </p>
       ) : null}
-      {traces.length === 0 ? (
-        <p className="card">No workflow traces yet.</p>
+      {error ? null : traces.length === 0 ? (
+        <p className="card">
+          {correlation ? 'No traces match this correlation ID.' : 'No workflow traces yet.'}
+        </p>
       ) : (
         <section className="stack" aria-label="Workflow traces">
           {traces.map((trace) => (
