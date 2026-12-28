@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { validateTravelWatchObservation } from './travel-watch-observation';
+import { compareTravelWatchTime, validateTravelWatchObservation } from './travel-watch-observation';
 const timestamp = '2026-12-01T12:00:00Z';
 const userId = '11b56536-e2d1-42f0-bd8c-62bf4a90ae5e';
 const validEvidence = {
@@ -79,4 +79,63 @@ it('degrades outages, unverified and stale observations without emitting a value
   expect(
     validateTravelWatchObservation(subject, observation, '2026-12-01T11:59:59Z', 300_000),
   ).toEqual({ status: 'degraded', reason: 'evidence_not_current' });
+});
+
+it('compares verified time changes against the explicit baseline and inclusive threshold', () => {
+  const baseline = { subject, value: '2026-12-01T12:00:00Z' };
+  const threshold = { minutes: 60, direction: 'later' as const };
+  expect(compareTravelWatchTime(subject, baseline, observation, threshold, now, 300_000)).toEqual({
+    status: 'material_change',
+    deltaMs: 3_600_000,
+    evidenceId: validEvidence.id,
+  });
+  expect(
+    compareTravelWatchTime(
+      subject,
+      baseline,
+      observation,
+      { ...threshold, minutes: 61 },
+      now,
+      300_000,
+    ),
+  ).toMatchObject({ status: 'no_material_change', deltaMs: 3_600_000 });
+  expect(
+    compareTravelWatchTime(
+      subject,
+      baseline,
+      observation,
+      { ...threshold, direction: 'earlier' },
+      now,
+      300_000,
+    ),
+  ).toMatchObject({ status: 'no_material_change' });
+  expect(baseline.value).toBe('2026-12-01T12:00:00Z');
+});
+
+it('does not produce a change from unavailable evidence or invalid comparison inputs', () => {
+  const baseline = { subject, value: '2026-12-01T12:00:00Z' };
+  const threshold = { minutes: 10, direction: 'either' as const };
+  expect(
+    compareTravelWatchTime(subject, baseline, { status: 'unavailable' }, threshold, now, 300_000),
+  ).toEqual({ status: 'degraded', reason: 'provider_unavailable' });
+  expect(
+    compareTravelWatchTime(
+      subject,
+      { ...baseline, value: 'invalid' },
+      observation,
+      threshold,
+      now,
+      300_000,
+    ),
+  ).toEqual({ status: 'degraded', reason: 'time_value_invalid' });
+  expect(
+    compareTravelWatchTime(
+      subject,
+      baseline,
+      observation,
+      { ...threshold, minutes: 0 },
+      now,
+      300_000,
+    ),
+  ).toEqual({ status: 'degraded', reason: 'threshold_invalid' });
 });
