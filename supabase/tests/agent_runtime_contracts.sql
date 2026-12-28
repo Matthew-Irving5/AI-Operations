@@ -1,5 +1,5 @@
 begin;
-select plan(52);
+select plan(54);
 
 select ok((select count(distinct m.code)=8 from public.manager_capabilities c join public.managers m on m.id=c.manager_id where c.contract_version=1), 'capabilities are seeded for all eight canonical managers');
 select ok(has_column_privilege('service_role','public.managers','id','SELECT'), 'trusted fixture lookup can read manager IDs');
@@ -152,6 +152,16 @@ select public.claim_canonical_action_execution(user_id,id,idempotency_key,
   'sha256:' || repeat('a',64)) as result
 from public.execution_requests where idempotency_key='test-completion-1';
 select is((select result->>'kind' from completion_claim), 'claimed', 'Synthetic request is claimed');
+select throws_ok($query$
+  select public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,
+    (select (result->>'claimToken')::uuid from completion_claim),
+    jsonb_build_object('kind','succeeded','summary','Synthetic incomplete receipt'))
+  from public.execution_requests where idempotency_key='test-completion-1'
+$query$,'P0001','invalid_canonical_action_receipt','Missing identity and policy fields cannot complete execution');
+select ok(status='running' and claim_token is not null and not exists(
+  select 1 from public.execution_receipts where idempotency_key='test-completion-1'),
+  'Invalid receipt leaves the original claim intact without a receipt')
+from public.execution_requests where idempotency_key='test-completion-1';
 create temp table completion_result as
 select public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,
   (select (result->>'claimToken')::uuid from completion_claim),
