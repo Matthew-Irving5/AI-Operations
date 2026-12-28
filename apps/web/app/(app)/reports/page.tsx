@@ -1,10 +1,12 @@
-import { feedbackCategoriesData, reportsData } from '../../../lib/platform-data';
+import Link from 'next/link';
+import { deliveryStateData, feedbackCategoriesData, reportsData } from '../../../lib/platform-data';
 import { FeedbackForm } from './feedback-form';
 
 export default async function ReportsPage() {
-  const [{ data: reports, error }, { data: categories }] = await Promise.all([
+  const [{ data: reports, error }, { data: categories }, deliveries] = await Promise.all([
     reportsData(),
     feedbackCategoriesData(),
+    deliveryStateData(),
   ]);
   return (
     <>
@@ -12,6 +14,7 @@ export default async function ReportsPage() {
       <p className="notice">
         Validated reports retain their correlation, prompt, model, evidence, and feedback context.
       </p>
+      {deliveries.error ? <p role="alert">{deliveries.error}</p> : null}{' '}
       {error ? (
         <p className="notice" role="alert">
           {error}
@@ -29,6 +32,22 @@ export default async function ReportsPage() {
               </div>
               <h2>{report.title}</h2>
               <p>{report.summary}</p>
+              {deliveries.data
+                .filter((row) => row.report_id === report.id)
+                .map((row) => (
+                  <p key={row.notification_id}>
+                    Email delivery · {row.delivery_status} ·{' '}
+                    {new Date(row.sent_at ?? row.recorded_at).toLocaleString('en-GB', {
+                      timeZone: 'Europe/London',
+                    })}
+                    {row.actionHref ? (
+                      <>
+                        {' '}
+                        · <Link href={row.actionHref}>View action</Link>
+                      </>
+                    ) : null}
+                  </p>
+                ))}
               <FeedbackForm
                 reportId={report.id}
                 categories={categories
