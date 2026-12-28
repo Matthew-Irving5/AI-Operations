@@ -86,6 +86,7 @@ WITH grants AS (
       -- AI-99 conversation creation is checked exactly by rpc_security.sql.
       to_regprocedure('public.append_owned_web_message(uuid,uuid,jsonb,text)'),
       to_regprocedure('public.commit_worker_inventory(uuid,uuid,uuid,jsonb,text)'),
+      to_regprocedure('public.conversation_unread(uuid,uuid,uuid[],uuid[])'),
       to_regprocedure('public.create_owned_conversation(uuid,public.conversation_origin_channel,text,text,uuid,text)'),
       -- AI-17 delegation and handoff ACLs are checked exactly by rpc_security.sql.
       to_regprocedure('public.create_inter_agent_request_run(jsonb,integer,text[],uuid)'),
