@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { deliveryStateData, feedbackCategoriesData, reportsData } from '../../../lib/platform-data';
+import { reportSectionsWithCitations } from '../../../lib/report-citations';
 import { FeedbackForm } from './feedback-form';
 
 export default async function ReportsPage() {
@@ -8,6 +9,7 @@ export default async function ReportsPage() {
     feedbackCategoriesData(),
     deliveryStateData(),
   ]);
+  const sections = await reportSectionsWithCitations(reports.map((report) => report.id));
   return (
     <>
       <h1>Reports</h1>
@@ -15,6 +17,7 @@ export default async function ReportsPage() {
         Validated reports retain their correlation, prompt, model, evidence, and feedback context.
       </p>
       {deliveries.error ? <p role="alert">{deliveries.error}</p> : null}{' '}
+      {sections.error ? <p role="alert">{sections.error}</p> : null}
       {error ? (
         <p className="notice" role="alert">
           {error}
@@ -32,6 +35,35 @@ export default async function ReportsPage() {
               </div>
               <h2>{report.title}</h2>
               <p>{report.summary}</p>
+              {sections.data
+                .filter((section) => section.report_id === report.id)
+                .map((section) => (
+                  <section key={section.id}>
+                    <h3>{section.title}</h3>
+                    <p>{section.content}</p>
+                    {section.citations.length > 0 ? (
+                      <ul aria-label="Supporting sources">
+                        {section.citations.map((citation) => (
+                          <li key={citation.id}>
+                            <a href={citation.href} rel="noreferrer">
+                              {citation.title}
+                            </a>
+                            {citation.expiresAt && Date.parse(citation.expiresAt) <= Date.now()
+                              ? ' · Source expired'
+                              : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </section>
+                ))}
+              {!sections.error &&
+              sections.data.some((section) => section.report_id === report.id) &&
+              !sections.data.some(
+                (section) => section.report_id === report.id && section.citations.length > 0,
+              ) ? (
+                <p>No linked external sources available for this report.</p>
+              ) : null}
               {deliveries.data
                 .filter((row) => row.report_id === report.id)
                 .map((row) => (
