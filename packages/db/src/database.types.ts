@@ -7328,6 +7328,16 @@ export type Database = {
         };
         Returns: string;
       };
+      commit_worker_inventory: {
+        Args: {
+          p_device_id: string;
+          p_inventory: Json;
+          p_request_id: string;
+          p_scan_id: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       complete_canonical_action_execution: {
         Args: {
           p_claim_token: string;

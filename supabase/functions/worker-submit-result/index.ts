@@ -1,4 +1,5 @@
 // Edge bundle generation AI-266.
+import { z } from "npm:zod@4.6.6";
 import { authenticateWorker, workerService } from "../_shared/worker-auth.ts";
 import { completedWorkerScanResponse } from "../_shared/worker-result-replay.ts";
 import { workerInventorySchema } from "../_shared/worker-inventory.ts";
@@ -86,96 +87,73 @@ Deno.serve(async (request) => {
       requestId,
     );
   }
-  const scan = await workerService.from("digital_scans").select(
-    "id,user_id,device_id,run_id,status,result_verified_at",
-  ).eq("id", body.scanId).eq("device_id", auth.device.id).in("status", [
-    "queued",
-    "waiting_for_device",
-    "running",
-    "complete",
-  ]).maybeSingle();
-  if (!scan.data) {
-    return json(
-      { code: "scan_unavailable", stage: "result" },
-      404,
-      requestId,
-    );
-  }
-  const replay = completedWorkerScanResponse(scan.data, requestId);
-  if (replay) {
-    return replay;
-  }
-  const rows = inventory.data.map((item) => ({
-    scan_id: scan.data!.id,
-    user_id: scan.data!.user_id,
-    path_token: item.pathToken,
-    filename: item.filename,
-    size_bytes: item.sizeBytes,
-    sha256: item.sha256 ?? null,
-    modified_at: item.modifiedAt ?? null,
-  }));
-  if (rows.length) {
-    const stored = await workerService.from("digital_inventory_items").upsert(
-      rows,
-      {
-        onConflict: "scan_id,path_token",
-      },
-    );
-    if (stored.error) {
+  const { data, error } = await workerService.rpc("commit_worker_inventory", {
+    p_device_id: auth.device.id,
+    p_user_id: auth.device.user_id,
+    p_scan_id: body.scanId,
+    p_inventory: inventory.data,
+    p_request_id: requestId,
+  });
+  if (error) {
+    if (error.code === "23505") {
       return json(
-        { code: "inventory_store_failed", stage: "result" },
-        500,
+        { code: "scan_result_conflict", stage: "result" },
+        409,
         requestId,
       );
     }
-  }
-  const completedAt = new Date().toISOString();
-  const updated = await workerService.from("digital_scans").update({
-    status: "complete",
-    progress: 100,
-    completed_at: completedAt,
-    result_verified_at: completedAt,
-  }).eq("id", scan.data.id).in("status", [
-    "queued",
-    "waiting_for_device",
-    "running",
-    "complete",
-  ])
-    .select("id").maybeSingle();
-  if (updated.error || !updated.data) {
+    if (error.code === "42501") {
+      return json(
+        { code: "worker_unavailable", stage: "result" },
+        403,
+        requestId,
+      );
+    }
+    if (error.code === "P0002") {
+      return json(
+        { code: "scan_unavailable", stage: "result" },
+        404,
+        requestId,
+      );
+    }
     return json(
       { code: "scan_completion_failed", stage: "result" },
       500,
       requestId,
     );
   }
-  await workerService.from("audit_events").insert({
-    user_id: scan.data.user_id,
-    actor_type: "worker",
-    action_type: "worker_scan_result_verified",
-    target_type: "digital_scan",
-    target_id: scan.data.id,
-    aal: "worker_key",
-    result: "success",
-    redacted_after: { inventoryCount: rows.length, requestId },
-  });
-  if (scan.data.run_id) {
-    const completed = await workerService.rpc(
-      "complete_deterministic_workflow_run",
-      {
-        p_run_id: scan.data.run_id,
-      },
+  const result = z.discriminatedUnion("replayed", [
+    z.strictObject({
+      accepted: z.literal(0),
+      verifiedAt: z.iso.datetime({ offset: true }).nullable(),
+      replayed: z.literal(true),
+    }),
+    z.strictObject({
+      accepted: z.literal(inventory.data.length),
+      verifiedAt: z.iso.datetime({ offset: true }),
+      replayed: z.literal(false),
+    }),
+  ]).safeParse(data);
+  if (!result.success) {
+    return json(
+      { code: "invalid_scan_receipt", stage: "result" },
+      502,
+      requestId,
     );
-    if (completed.error) {
-      return json(
-        { code: "scan_completion_failed", stage: "workflow" },
-        500,
-        requestId,
-      );
-    }
+  }
+  if (result.data.replayed) {
+    const replay = completedWorkerScanResponse({
+      status: "complete",
+      result_verified_at: result.data.verifiedAt,
+    }, requestId);
+    if (replay) return replay;
   }
   return json(
-    { accepted: rows.length, verifiedAt: completedAt, stage: "result" },
+    {
+      accepted: result.data.accepted,
+      verifiedAt: result.data.verifiedAt,
+      stage: "result",
+    },
     200,
     requestId,
   );

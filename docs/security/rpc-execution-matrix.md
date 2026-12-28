@@ -35,6 +35,7 @@ functions, so an unclassified definer cannot silently become an API.
 | `service_role`          | `create_inter_agent_request_run(jsonb,integer,text[],uuid)`, `complete_inter_agent_request(uuid,jsonb,text,timestamptz)`, `create_conversation_handoff(jsonb)`, `resolve_conversation_handoff(uuid,uuid,text,text,uuid,timestamptz)`                                                                                                                                                                                                                  | Inter-agent delegation and conversation handoff Edge Functions after authenticated request, ownership, capability, and budget checks.                                                        |
 
 | service_role | append_owned_web_message(uuid,uuid,jsonb,text) | Authenticated and allowlisted web owner only. Atomically records an inbound message and detects conflicting retries. |
+| service_role | commit_worker_inventory(uuid,uuid,uuid,jsonb,text) | Signed worker submission. Locks the paired device and scan, then commits inventory, audit and workflow completion atomically. |
 | service_role | create_owned_conversation(uuid,public.conversation_origin_channel,text,text,uuid,text) | Web Chat or Gmail ingestion after verifying the owner or mailbox. The RPC atomically creates the conversation and its owner and manager participants. |
 
 ## Intentionally not callable through the Data API
