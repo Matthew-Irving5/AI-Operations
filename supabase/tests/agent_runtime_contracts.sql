@@ -1,5 +1,5 @@
 begin;
-select plan(50);
+select plan(52);
 
 select ok((select count(distinct m.code)=8 from public.manager_capabilities c join public.managers m on m.id=c.manager_id where c.contract_version=1), 'capabilities are seeded for all eight canonical managers');
 select ok(has_column_privilege('service_role','public.managers','id','SELECT'), 'trusted fixture lookup can read manager IDs');
@@ -133,6 +133,20 @@ update public.execution_requests set status='queued' where idempotency_key='test
 select public.record_canonical_action_policy_decision(user_id,id,idempotency_key,
   'sha256:' || repeat('a',64), '{"decision":"allow","reason":"synthetic"}'::jsonb)
 from public.execution_requests where idempotency_key='test-completion-1';
+insert into public.actions(id,user_id,action_type,title,description,risk_class,authority,approval_required,approval_state,required_capability)
+values ('00000000-0000-4000-8000-000000000085','00000000-0000-0000-0000-000000000101','synthetic','Example','Synthetic','low','verified_user',false,'not_required','task_write');
+insert into public.execution_requests(user_id,conversation_id,source_message_id,interpreting_manager_code,authority,command_type,intent,target_type,scope,mechanism,required_capability,idempotency_key,action_id)
+select user_id,conversation_id,source_message_id,interpreting_manager_code,authority,command_type,intent,target_type,scope,mechanism,required_capability,'test-mismatch','00000000-0000-4000-8000-000000000085'
+from public.execution_requests where idempotency_key='test-execution-1';
+update public.execution_requests set status='routed' where idempotency_key='test-mismatch';
+update public.execution_requests set status='queued' where idempotency_key='test-mismatch';
+select public.record_canonical_action_policy_decision(user_id,id,idempotency_key,
+  'sha256:' || repeat('b',64), '{"decision":"allow","reason":"synthetic"}'::jsonb)
+from public.execution_requests where idempotency_key='test-mismatch';
+select is(public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)->>'kind','conflict','Different action capability blocks a claim despite allow')
+from public.execution_requests where idempotency_key='test-mismatch';
+select ok(r.status='queued' and r.attempt_count=0 and r.claim_token is null and a.status='proposed','Mismatch leaves request and action untouched')
+from public.execution_requests r join public.actions a on a.id=r.action_id where r.idempotency_key='test-mismatch';
 create temp table completion_claim as
 select public.claim_canonical_action_execution(user_id,id,idempotency_key,
   'sha256:' || repeat('a',64)) as result
