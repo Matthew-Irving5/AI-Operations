@@ -8,6 +8,13 @@ functions, so an unclassified definer cannot silently become an API.
 
 ## Approved application callers
 
+Only the service role can call `queue_approved_action(uuid,uuid,uuid,text,jsonb)`.
+Inputs are owner, action, approval, persisted idempotency key and proposed payload.
+The approval binds the lowercase hex SHA-256 of the UTF-8 PostgreSQL JSONB text.
+Exact replay returns the original request UUID. A new request is queued without
+execution authority until a policy decision and fingerprint are recorded.
+The trigger-only `require_current_action_approval()` rechecks approval on claim and success.
+
 Authenticated callers may use `owned_delivery_state()` for up to 100 of their own delivery summaries after the AAL2 check.
 
 | Principal               | RPCs                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Approved caller and boundary                                                                                                                                                                 |
