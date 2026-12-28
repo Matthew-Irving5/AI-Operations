@@ -21,6 +21,7 @@ export const localSupabaseWorkspaceFiles = [
   'packages/contracts/src/technology-radar.ts',
   'packages/contracts/src/travel-itinerary.ts',
   'packages/contracts/src/travel-plan.ts',
+  'packages/contracts/src/travel-specialist-handoff.ts',
   'packages/contracts/src/travel-research-revision.ts',
   'packages/contracts/src/travel-stay.ts',
   'packages/contracts/src/travel-travellers.ts',
