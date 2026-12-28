@@ -924,45 +924,35 @@ export async function syncGoogleConnection({
       ).catch(() => undefined);
     }}
 
-  // Calendar list, every calendar event request, and event persistence form one
-  // verified dataset. A failed calendar is never silently counted as healthy.
+  // Sync only explicitly selected calendars. Discovery may list calendars
+  // during selection, but background sync never enumerates the account.
   try {
-    const configuredCalendars = selectedIds(
-      connection.configuration,
-      "selected_calendar_ids",
-    );
-    const calendars: CalendarListItem[] = [];
-    let calendarPageToken: string | undefined;
-    let calendarPageCount = 0;
+    const selected = connection.configuration.selected_calendar_ids ?? [];
+    if (
+      !Array.isArray(selected) || selected.length > 100 ||
+      new Set(selected).size !== selected.length ||
+      selected.some((id) =>
+        typeof id !== "string" || !id || id.length > 320 ||
+        id === "." || id === ".." || id.includes("/") || id.includes("\\") ||
+        [...id].some((c) =>
+          (c.codePointAt(0) ?? 0) < 32 || c.codePointAt(0) === 127
+        )
+      )
+    ) throw new GoogleSyncError("invalid_calendar_selection");
     let calendarStatus = 200;
-    do {
-      const params = new URLSearchParams({ maxResults: "250" });
-      if (calendarPageToken) params.set("pageToken", calendarPageToken);
-      const listResponse = await fetchImpl(
-        `https://www.googleapis.com/calendar/v3/users/me/calendarList?${params}`,
+    let count = 0;
+    for (const calendarId of selected as string[]) {
+      const response = await fetchImpl(
+        `https://www.googleapis.com/calendar/v3/calendars/${
+          encodeURIComponent(calendarId)
+        }`,
         { headers },
       );
-      const list = await readJson(listResponse) as
-        | { items?: CalendarListItem[]; nextPageToken?: string }
-        | null;
-      calendarStatus = listResponse.status;
-      if (!listResponse.ok || !list) {
+      const calendarItem = await readJson(response) as CalendarListItem | null;
+      calendarStatus = response.status;
+      if (!response.ok || !calendarItem || calendarItem.id !== calendarId) {
         throw new GoogleSyncError("provider_request_failed");
       }
-      calendars.push(...(list.items ?? []));
-      calendarPageToken = list.nextPageToken;
-      calendarPageCount += 1;
-      if (calendarPageCount > MAX_PROVIDER_PAGES) {
-        throw new GoogleSyncError("provider_page_limit");
-      }
-    } while (calendarPageToken);
-    let count = 0;
-    for (const calendarItem of calendars) {
-      if (!calendarItem.id) continue;
-      if (
-        configuredCalendars.enabled &&
-        !configuredCalendars.ids.has(calendarItem.id)
-      ) continue;
       const previousCursor = await readCursor(
         database,
         connection.id,
@@ -1063,8 +1053,8 @@ export async function syncGoogleConnection({
       database,
       connection.user_id,
       "google_calendar",
-      "fresh",
-      null,
+      selected.length ? "fresh" : "not_connected",
+      selected.length ? null : "no_selected_calendars",
       {
         operation: "google_sync",
         provider_status: calendarStatus,
@@ -1073,7 +1063,9 @@ export async function syncGoogleConnection({
       },
       currentTime,
     );
-    calendar = { state: "fresh", count };
+    calendar = selected.length
+      ? { state: "fresh", count }
+      : { state: "not_connected", count: 0, reason: "no_selected_calendars" };
   } catch (error) {
     calendar = failedDataset(
       error instanceof GoogleSyncError
