@@ -1,7 +1,7 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { readArchiveUploadBody } from '../../../../lib/archive-upload-body';
 import { NextResponse } from 'next/server';
-import { verifyArchiveObject } from '../../../../lib/archive-readback';
+import { isArchiveReplayKey, storeImmutableArchive } from '../../../../lib/archive-immutable';
 import {
   buildArchiveObjectKey,
   constantTimeEqual,
@@ -164,53 +164,50 @@ export async function POST(request: Request) {
       'Retry the import; no object was written because content integrity could not be proven.',
     );
   }
-  const objectKey = buildArchiveObjectKey(
-    env.APP_ENV,
-    userId,
-    computedDigest,
-    fileName,
-    crypto.randomUUID(),
-  );
-  try {
-    await bucket.put(objectKey, content, {
-      httpMetadata: { contentType: 'text/csv' },
-      customMetadata: {
-        sha256: computedDigest,
-        userId,
-        requestId,
-        source: 'finance_upload',
-      },
-    });
-  } catch {
+  const suppliedKey = request.headers.get('x-archive-key');
+  if (
+    suppliedKey !== null &&
+    !isArchiveReplayKey(suppliedKey, env.APP_ENV, userId, computedDigest, fileName)
+  ) {
     return failure(
       requestId,
-      'archive_storage_write_failed',
-      502,
-      'archive.storage_write',
-      'The private Cloudflare R2 archive rejected the statement object write.',
-      'Retry once; if it repeats, provide the request ID for R2 investigation. No database statement was created.',
+      'archive_replay_key_invalid',
+      400,
+      'archive.request_headers',
+      'The supplied archive key does not match the authenticated upload scope.',
+      'Use the exact canonical key returned for this owner, filename and content.',
     );
   }
-  const verified = await verifyArchiveObject(bucket, objectKey, {
-    environment: env.APP_ENV,
-    userId,
-    sha256: computedDigest,
-    bytes: content.length,
-    mimeType: 'text/csv',
-  });
+  const objectKey =
+    suppliedKey ??
+    buildArchiveObjectKey(env.APP_ENV, userId, computedDigest, fileName, crypto.randomUUID());
+  const { verified, replay } = await storeImmutableArchive(
+    bucket,
+    objectKey,
+    content,
+    {
+      environment: env.APP_ENV,
+      userId,
+      sha256: computedDigest,
+      bytes: content.length,
+      mimeType: 'text/csv',
+      filename: fileName,
+    },
+    requestId,
+  );
   if (!verified.ok) {
     return failure(
       requestId,
       'archive_storage_verification_failed',
       502,
       'archive.storage_readback',
-      'The private archive object could not be verified against the submitted bytes and metadata.',
-      'Retry the controlled import; no verified archive reference was returned.',
+      'The private archive object could not be created or verified against the submitted bytes and metadata.',
+      'Provide the request ID for reconciliation; no verified archive reference was returned.',
     );
   }
 
   return NextResponse.json(
     { key: objectKey, bytes: content.length },
-    { status: 201, headers: { 'x-request-id': requestId } },
+    { status: replay ? 200 : 201, headers: { 'x-request-id': requestId } },
   );
 }
