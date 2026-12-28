@@ -44,6 +44,7 @@ insert into rpc_security_expected values
   ('public.production_onboarding_complete(uuid)', false, false, true),
   ('public.create_on_demand_run_request(uuid,uuid,text,numeric,text,integer,text,jsonb)', false, false, true),
   ('public.consume_edge_request_quota(uuid,text,integer)', false, false, true),
+  ('public.commit_worker_inventory(uuid,uuid,uuid,jsonb,text)', false, false, true),
   ('public.complete_deterministic_workflow_run(uuid)', false, false, true),
   ('public.sync_procurement_research_run_status()', false, false, false),
   ('public.create_procurement_revision_request(uuid,uuid,text,numeric,text,integer,text,jsonb,uuid)', false, false, true),

@@ -85,16 +85,32 @@ test('worker result verifies identity and signature, then guards completed repla
   const markers = [
     'await authenticateWorker',
     'await crypto.subtle.verify',
+    'await workerService.rpc("commit_worker_inventory"',
     'const replay = completedWorkerScanResponse',
     'if (replay)',
     'return replay',
-    'from("digital_inventory_items").upsert',
-    'from("audit_events").insert',
   ];
   let previous = -1;
   for (const marker of markers) {
     const next = source.indexOf(marker, previous + 1);
     assert.ok(next > previous, `missing worker result boundary: ${marker}`);
+    previous = next;
+  }
+  assert.doesNotMatch(source, /workerService\.from\(/);
+  const sql = await readFile('supabase/migrations/20261227140000_ai141_scan_snapshot.sql', 'utf8');
+  const steps = [
+    'for update;',
+    "if scan.status='complete'",
+    'return jsonb_build_object',
+    'insert into public.digital_inventory_items',
+    'update public.digital_scans',
+    'insert into public.audit_events',
+    'perform public.complete_deterministic_workflow_run',
+  ];
+  previous = -1;
+  for (const step of steps) {
+    const next = sql.indexOf(step, previous + 1);
+    assert.ok(next > previous, 'missing atomic scan boundary: ' + step);
     previous = next;
   }
 });
