@@ -5015,6 +5015,7 @@ export type Database = {
           correlation_id: string | null;
           created_at: string;
           dedupe_key: string;
+          delivery_context: NonNullable<Json>;
           gmail_message_id: string | null;
           id: string;
           last_error: string | null;
@@ -5034,6 +5035,7 @@ export type Database = {
           correlation_id?: string | null;
           created_at?: string;
           dedupe_key: string;
+          delivery_context?: NonNullable<Json>;
           gmail_message_id?: string | null;
           id?: string;
           last_error?: string | null;
@@ -5053,6 +5055,7 @@ export type Database = {
           correlation_id?: string | null;
           created_at?: string;
           dedupe_key?: string;
+          delivery_context?: NonNullable<Json>;
           gmail_message_id?: string | null;
           id?: string;
           last_error?: string | null;
@@ -7260,6 +7263,7 @@ export type Database = {
           correlation_id: string | null;
           created_at: string;
           dedupe_key: string;
+          delivery_context: NonNullable<Json>;
           gmail_message_id: string | null;
           id: string;
           last_error: string | null;
@@ -7479,6 +7483,7 @@ export type Database = {
           correlation_id: string | null;
           created_at: string;
           dedupe_key: string;
+          delivery_context: NonNullable<Json>;
           gmail_message_id: string | null;
           id: string;
           last_error: string | null;
