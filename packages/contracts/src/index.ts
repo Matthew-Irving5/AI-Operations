@@ -77,3 +77,4 @@ export * from './finance-offer-decision.ts';
 export * from './travel-research-revision.ts';
 export * from './travel-specialist-handoff.ts';
 export * from './travel-research-result.ts';
+export * from './procurement-watch.ts';
