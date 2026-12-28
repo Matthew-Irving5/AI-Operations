@@ -35,6 +35,34 @@ it('retains chronological report evidence and rejects conflicting history', () =
   })).toThrow('unsupported_training_claim');
 });
 
+it('keeps plan snapshots immutable and requires linked successor versions', () => {
+  const first = {
+    id: id(20), plan, outcomes: [outcome(4), outcome(5)], asOf,
+    narrative: { claims: [{ metric: 'missed', value: 2, evidenceIds: [id(14), id(15)] }] },
+  };
+  const next = { ...first, id: id(21), asOf: '2026-07-03T12:00:00Z' };
+  expect(() => appendTrainingReportHistory([first], {
+    ...next, plan: { ...plan, sessions: plan.sessions.map((session) => ({
+      ...session, targetDurationMinutes: 45,
+    })) },
+  })).toThrow('training_report_plan_version_conflict');
+  const revisedPlan = {
+    ...plan, id: id(30), version: 2, supersedesVersionId: plan.id,
+    sessions: plan.sessions.map((session, index) => ({ ...session, id: id(40 + index) })),
+  };
+  const revised = {
+    ...next, plan: revisedPlan, outcomes: [],
+    narrative: { claims: [{ metric: 'planned', value: 2, evidenceIds: [revisedPlan.id] }] },
+  };
+  expect(appendTrainingReportHistory([first], revised)[1]?.planVersionId).toBe(id(30));
+  expect(() => appendTrainingReportHistory([first], {
+    ...revised, plan: { ...revisedPlan, supersedesVersionId: id(99) },
+  })).toThrow('training_report_plan_version_conflict');
+  expect(() => appendTrainingReportHistory([first], {
+    ...revised, plan: { ...revisedPlan, version: 3 },
+  })).toThrow('training_report_plan_version_conflict');
+});
+
 it('rejects unsupported measurements and medical claims in narratives', () => {
   const claim = { metric: 'missed', value: 2, evidenceIds: [id(14), id(15)] };
   expect(validateTrainingNarrative(plan, [outcome(4), outcome(5)], asOf, { claims: [claim] }))
