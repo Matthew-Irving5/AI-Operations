@@ -1,3 +1,4 @@
+import { GmailApiNotifier } from "../../../packages/integrations/src/gmail.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { verifySharedSecret } from "../_shared/auth-contract.ts";
 import {
@@ -16,16 +17,6 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "content-type": "application/json" },
   });
-const base64Url = (value: string) => {
-  const bytes = new TextEncoder().encode(value);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll(
-    "=",
-    "",
-  );
-};
-
 Deno.serve(async (request) => {
   if (request.method !== "POST") {
     return json({ code: "method_not_allowed" }, 405);
@@ -68,6 +59,7 @@ Deno.serve(async (request) => {
     { p_worker_id: workerId, p_limit: 20 },
   );
   if (error) return json({ code: "notification_lookup_failed" }, 500);
+  const notifier = new GmailApiNotifier(accessToken);
   let sent = 0;
   let failed = 0;
   for (const notification of notifications ?? []) {
@@ -80,34 +72,25 @@ Deno.serve(async (request) => {
       failed += 1;
       continue;
     }
-    const body = [
-      `To: ${recipient}`,
-      `Subject: ${notification.subject}`,
-      "MIME-Version: 1.0",
-      "Content-Type: text/plain; charset=UTF-8",
-      "",
-      "A new AI Operations notification is available.",
-      notification.body_reference ??
-        "Open the authenticated AI Operations dashboard to view it.",
-      `Correlation ID: ${notification.correlation_id ?? "not recorded"}`,
-    ].join("\r\n");
-    const response = await fetch(
-      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ raw: base64Url(body) }),
-      },
-    );
-    const result = await response.json() as { id?: string };
-    if (!response.ok || !result.id) {
+    let messageId: string;
+    try {
+      ({ messageId } = await notifier.send({
+        to: recipient,
+        subject: notification.subject,
+        dedupeKey: notification.dedupe_key,
+        body: notification.body_reference ??
+          "A new AI Operations notification is available. Open the authenticated dashboard to view it.",
+      }));
+    } catch (error) {
+      const code = error instanceof Error &&
+          /^(gmail_send_\d{3}|gmail_message_id_missing|notification_[a-z_]+)$/
+            .test(error.message)
+        ? error.message
+        : "gmail_delivery_unconfirmed";
       await service.rpc("complete_notification_delivery", {
         p_notification_id: notification.id,
         p_worker_id: workerId,
-        p_error: `gmail_send_${response.status}`,
+        p_error: code,
       });
       failed += 1;
       continue;
@@ -115,7 +98,7 @@ Deno.serve(async (request) => {
     const completed = await service.rpc("complete_notification_delivery", {
       p_notification_id: notification.id,
       p_worker_id: workerId,
-      p_gmail_message_id: result.id,
+      p_gmail_message_id: messageId,
     });
     if (completed.error) failed += 1;
     else sent += 1;

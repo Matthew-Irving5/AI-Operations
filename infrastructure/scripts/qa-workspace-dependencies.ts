@@ -22,6 +22,7 @@ export const localSupabaseWorkspaceFiles = [
   'packages/contracts/src/travel-itinerary.ts',
   'packages/contracts/src/travel-plan.ts',
   'packages/contracts/src/travel-specialist-handoff.ts',
+  'packages/contracts/src/travel-research-result.ts',
   'packages/contracts/src/travel-research-revision.ts',
   'packages/contracts/src/travel-stay.ts',
   'packages/contracts/src/travel-travellers.ts',
@@ -43,6 +44,7 @@ export const localSupabaseWorkspaceFiles = [
   'packages/ai-runtime/src/index.ts',
   'packages/ai-runtime/src/eval.ts',
   'packages/ai-runtime/src/manager-eval-fixtures.ts',
+  'packages/integrations/src/gmail.ts',
   'packages/observability/src/index.ts',
   'packages/test-fixtures/src/agent-runtime.ts',
 ] as const;
