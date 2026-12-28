@@ -7821,6 +7821,16 @@ export type Database = {
         Args: { p_snapshot_internal_id: string };
         Returns: Json;
       };
+      queue_approved_action: {
+        Args: {
+          p_action_id: string;
+          p_approval_id: string;
+          p_idempotency_key: string;
+          p_payload: Json;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
       record_canonical_action_policy_decision: {
         Args: {
           p_execution_request_id: string;

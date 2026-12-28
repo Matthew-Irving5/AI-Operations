@@ -36,6 +36,7 @@ insert into rpc_security_expected values
   ('public.execute_systems_workflow(uuid)', false, false, true),
   ('public.calculate_spend_forecast(uuid,date)', false, false, false),
   ('public.cancel_queued_run(uuid,uuid)', false, false, true),
+  ('public.queue_approved_action(uuid,uuid,uuid,text,jsonb)', false, false, true),
   ('public.acknowledge_gmail_delivery(uuid,text,text,text)', false, false, true),
   ('public.claim_notification_delivery(text,integer)', false, false, true),
   ('public.complete_notification_delivery(uuid,text,text,text)', false, false, true),

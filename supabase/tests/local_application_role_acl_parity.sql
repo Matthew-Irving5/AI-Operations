@@ -54,6 +54,7 @@ WITH grants AS (
     -- the captured staging fingerprint predates these routines.
     AND p.oid NOT IN (
       -- AI-108 service-only acknowledgement is checked by rpc_security.sql.
+      to_regprocedure('public.queue_approved_action(uuid,uuid,uuid,text,jsonb)'),
       to_regprocedure('public.acknowledge_gmail_delivery(uuid,text,text,text)'),
       -- AI-125 helper grants are checked in ai125_training_plan_versions.sql.
       to_regprocedure('public.valid_training_sessions(jsonb,date,date)'),
