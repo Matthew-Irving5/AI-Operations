@@ -25,7 +25,7 @@ it('uses the Gmail send endpoint with the fixed recipient', async () => {
   let request = '';
   const notifier = new GmailApiNotifier('synthetic-token', async (input, init) => {
     request = `${String(input)}\n${String(init?.body)}`;
-    return new Response(JSON.stringify({ id: 'gmail-synthetic' }), {
+    return new Response(JSON.stringify({ id: 'gmail-synthetic', threadId: 'thread1' }), {
       headers: { 'content-type': 'application/json' },
     });
   });
@@ -36,7 +36,7 @@ it('uses the Gmail send endpoint with the fixed recipient', async () => {
       html: '<p>safe summary</p>',
       dedupeKey: 'gmail-api-synthetic',
     }),
-  ).resolves.toEqual({ messageId: 'gmail-synthetic' });
+  ).resolves.toEqual({ messageId: 'gmail-synthetic', threadId: 'thread1' });
   expect(request).toContain('gmail.googleapis.com/gmail/v1/users/me/messages/send');
 });
 
@@ -90,9 +90,12 @@ it('sends both Gmail and RFC reply identifiers to the synthetic transport', asyn
     const mime = Buffer.from(payload.raw, 'base64url').toString();
     expect(mime).toContain('In-Reply-To: <parent@example.test>\r\n');
     expect(mime).toContain('References: <root@example.test>\r\n <parent@example.test>');
-    return Response.json({ id: 'sent' });
+    return Response.json({ id: 'sent', threadId: reply.threadId });
   });
-  await expect(sender.send({ ...intent, reply })).resolves.toEqual({ messageId: 'sent' });
+  await expect(sender.send({ ...intent, reply })).resolves.toEqual({
+    messageId: 'sent',
+    threadId: reply.threadId,
+  });
 });
 
 it('rejects forged headers and credentials before delivery', () => {
@@ -142,4 +145,11 @@ it('keeps delivery source keys internal and pairs replies with a parent', () => 
     { conversationId, replyMessageId, reply: { ...reply, threadId: 'bad\nheader' } },
   ])
     expect(() => notificationDeliveryContext(invalid)).toThrow('notification_context_invalid');
+});
+
+it('treats an incomplete provider acknowledgement as unconfirmed', async () => {
+  const sender = new GmailApiNotifier('synthetic-token', async () =>
+    Response.json({ id: 'only-message' }),
+  );
+  await expect(sender.send(intent)).rejects.toThrow('gmail_message_id_missing');
 });

@@ -126,7 +126,7 @@ export class GmailApiNotifier implements GmailNotifier {
   ) {
     if (!accessToken) throw new Error('gmail_access_token_missing');
   }
-  async send(message: GmailMessage): Promise<{ messageId: string }> {
+  async send(message: GmailMessage): Promise<{ messageId: string; threadId: string }> {
     const request = renderGmailRequest(message);
     if (
       [
@@ -151,9 +151,12 @@ export class GmailApiNotifier implements GmailNotifier {
       },
     );
     if (!response.ok) throw new Error(`gmail_send_${response.status}`);
-    const result = z.object({ id: z.string().min(1) }).safeParse(await response.json());
+    const providerId = z.string().regex(/^[A-Za-z0-9_-]{1,255}$/);
+    const result = z
+      .object({ id: providerId, threadId: providerId })
+      .safeParse(await response.json());
     if (!result.success) throw new Error('gmail_message_id_missing');
-    return { messageId: result.data.id };
+    return { messageId: result.data.id, threadId: result.data.threadId };
   }
 }
 export class MockGmailNotifier implements GmailNotifier {
