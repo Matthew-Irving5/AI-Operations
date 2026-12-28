@@ -102,8 +102,11 @@ Deno.serve(async (request) => {
   if (scan.data) {
     let scanContext;
     if (scan.data.run_id) {
-      const run = await workerService.from("workflow_runs").select("correlation_id")
-        .eq("id", scan.data.run_id).eq("user_id", auth.device.user_id).maybeSingle();
+      const run = await workerService.from("workflow_runs").select(
+        "correlation_id",
+      )
+        .eq("id", scan.data.run_id).eq("user_id", auth.device.user_id)
+        .maybeSingle();
       const context = workerScanContextSchema.safeParse({
         version: 1,
         deviceId: auth.device.id,
@@ -112,7 +115,11 @@ Deno.serve(async (request) => {
         correlationId: run.data?.correlation_id,
       });
       if (run.error || !context.success) {
-        return json({ code: "scan_context_unavailable", stage: "poll" }, 500, requestId);
+        return json(
+          { code: "scan_context_unavailable", stage: "poll" },
+          500,
+          requestId,
+        );
       }
       scanContext = context.data;
     }
