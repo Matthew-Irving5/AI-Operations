@@ -13,6 +13,16 @@ type Params = {
 const status = z.enum(["open", "closed", "archived"]);
 type Status = z.infer<typeof status>;
 type Dependencies = {
+  link: (
+    params: {
+      user_id: string;
+      conversation_id: string;
+      message_id: string;
+      entity_type: string;
+      entity_id: string;
+      relation: "context";
+    },
+  ) => Promise<{ data: unknown; error: { code: string } | null }>;
   canTransition: (from: Status, to: Status) => boolean;
   transition: (
     owner: string,
@@ -36,7 +46,7 @@ type Dependencies = {
   }) => Promise<{ data: unknown; error: { code: string } | null }>;
   quota: (
     id: string,
-    operation: "create" | "append" | "transition",
+    operation: "create" | "append" | "transition" | "link",
   ) => Promise<boolean>;
   manager: z.ZodType<string>;
   create: (
@@ -83,10 +93,38 @@ export async function handle(request: Request, deps: Dependencies) {
         from: status,
         to: status,
       }),
+      z.strictObject({
+        operation: z.literal("link"),
+        conversationId: z.uuid(),
+        messageId: z.uuid(),
+        entityId: z.uuid(),
+        entityType: z.enum([
+          "workflow_run",
+          "report",
+          "action",
+          "evidence_reference",
+        ]),
+      }),
     ]).safeParse(await request.json().catch(() => null));
     if (!input.success) return failure("invalid_conversation_input", 400);
     if (!await deps.quota(user.id, input.data.operation)) {
       return failure("rate_limited", 429);
+    }
+    if (input.data.operation === "link") {
+      const { conversationId, messageId, entityId, entityType } = input.data;
+      const { data, error } = await deps.link({
+        user_id: user.id,
+        conversation_id: conversationId,
+        message_id: messageId,
+        entity_id: entityId,
+        entity_type: entityType,
+        relation: "context",
+      });
+      if (error?.code === "23505") return failure("link_exists", 409);
+      if (error?.code === "23503") return failure("link_target_not_found", 404);
+      const row = z.strictObject({ id: z.uuid() }).safeParse(data);
+      if (error || !row.success) return failure("link_unavailable", 502);
+      return Response.json({ linkId: row.data.id }, { status: 201 });
     }
     if (input.data.operation === "transition") {
       const { conversationId, from, to } = input.data;

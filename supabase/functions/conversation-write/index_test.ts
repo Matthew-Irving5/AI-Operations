@@ -23,6 +23,7 @@ const request = (body: unknown = input, jwt = token()) =>
 const deps: Parameters<typeof handle>[1] = {
   lookup: () => Promise.resolve({ data: { user: { id: owner } }, error: null }),
   allowed: (jwt) => Promise.resolve(jwt === token()),
+  link: () => Promise.reject(new Error("unexpected link")),
   canTransition: () => false,
   transition: () => Promise.reject(new Error("unexpected transition")),
   manager: z.literal("finance"),
@@ -265,4 +266,68 @@ Deno.test("lifecycle changes require policy, verified owner and matching prior s
   });
   assert.equal(stale.status, 409);
   assert.deepEqual(await stale.json(), { code: "conversation_state_conflict" });
+});
+
+Deno.test("only owner-scoped context links can be attached to a message", async () => {
+  const input = {
+    operation: "link",
+    conversationId,
+    messageId: correlationId,
+    entityId: crypto.randomUUID(),
+    entityType: "report",
+  };
+  const id = crypto.randomUUID();
+  for (
+    const entityType of [
+      "workflow_run",
+      "report",
+      "action",
+      "evidence_reference",
+    ]
+  ) {
+    const response = await handle(request({ ...input, entityType }), {
+      ...deps,
+      link: (args) => {
+        assert.deepEqual(args, {
+          user_id: owner,
+          conversation_id: conversationId,
+          message_id: correlationId,
+          entity_id: input.entityId,
+          entity_type: entityType,
+          relation: "context",
+        });
+        return Promise.resolve({ data: { id }, error: null });
+      },
+    });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { linkId: id });
+  }
+  for (
+    const patch of [
+      { userId: owner },
+      { relation: "produced_by" },
+      { managerCode: "travel" },
+      { messageId: null },
+      { entityType: "trace" },
+    ]
+  ) {
+    assert.equal(
+      (await handle(request({ ...input, ...patch }), deps)).status,
+      400,
+    );
+  }
+  for (
+    const [code, status] of [["23503", 404], ["23505", 409], [
+      "other",
+      502,
+    ]] as const
+  ) {
+    assert.equal(
+      (await handle(request(input), {
+        ...deps,
+        link: () => Promise.resolve({ data: null, error: { code } }),
+      })).status,
+      status,
+    );
+  }
 });
