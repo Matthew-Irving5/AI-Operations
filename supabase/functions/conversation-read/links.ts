@@ -1,4 +1,17 @@
-import { conversationEntityLinkSchema } from "@ai-operations/contracts";
+export interface LinkValidator {
+  safeParse(value: unknown): {
+    success: true;
+    data: {
+      id: string;
+      userId: string;
+      conversationId: string;
+      messageId: string | null;
+      entityType: string;
+      entityId: string;
+      relation: string;
+    };
+  } | { success: false };
+}
 
 /** Project only canonical link metadata for the current owner's visible messages. */
 export function compactLinks(
@@ -6,6 +19,7 @@ export function compactLinks(
   owner: string,
   conversationId: string,
   visibleMessageIds: readonly string[],
+  conversationEntityLinkSchema: LinkValidator,
 ) {
   const visible = new Set(visibleMessageIds);
   const result = new Map<

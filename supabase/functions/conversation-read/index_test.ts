@@ -1,6 +1,13 @@
 import { strict as assert } from "node:assert";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { readPage } from "./read.ts";
+import { readPage as readPageWithValidator } from "./read.ts";
+import { conversationEntityLinkSchema } from "./links_test_fixture.ts";
+
+const readPage = (
+  ...args: Parameters<typeof readPageWithValidator> extends
+    [...infer A, unknown] ? A
+    : never
+) => readPageWithValidator(...args, conversationEntityLinkSchema);
 
 const id = (n: number) =>
   "11111111-1111-4111-8111-" + String(n).padStart(12, "0");

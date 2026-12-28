@@ -1,6 +1,6 @@
 import { z } from "npm:zod@4.6.6";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
-import { compactLinks } from "./links.ts";
+import { compactLinks, type LinkValidator } from "./links.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
 const cursor = z.strictObject({ at: timestamp, id: z.uuid() });
@@ -60,6 +60,7 @@ export async function readPage(
   db: SupabaseClient,
   owner: string,
   body: unknown,
+  linkValidator: LinkValidator,
 ) {
   const input = query.safeParse(body);
   if (!input.success) {
@@ -135,6 +136,7 @@ export async function readPage(
         owner,
         page.conversationId,
         items.map((item) => item.id),
+        linkValidator,
       );
     } else links = new Map();
   } catch {

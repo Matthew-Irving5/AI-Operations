@@ -1,3 +1,4 @@
+import { conversationEntityLinkSchema } from "@ai-operations/contracts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { readBearerToken } from "../_shared/auth-contract.ts";
 import { getAal2Identity } from "../_shared/auth-assurance.ts";
@@ -26,5 +27,10 @@ Deno.serve(async (request) => {
   if (error || data !== true) {
     return Response.json({ code: "forbidden" }, { status: 403 });
   }
-  return readPage(service, user.id, await request.json().catch(() => null));
+  return readPage(
+    service,
+    user.id,
+    await request.json().catch(() => null),
+    conversationEntityLinkSchema,
+  );
 });
