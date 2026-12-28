@@ -54,11 +54,16 @@ export default async function ReportsPage() {
                           </li>
                         ))}
                       </ul>
-                    ) : (
-                      <p>No linked external sources available.</p>
-                    )}
+                    ) : null}
                   </section>
                 ))}
+              {!sections.error &&
+              sections.data.some((section) => section.report_id === report.id) &&
+              !sections.data.some(
+                (section) => section.report_id === report.id && section.citations.length > 0,
+              ) ? (
+                <p>No linked external sources available for this report.</p>
+              ) : null}
               {deliveries.data
                 .filter((row) => row.report_id === report.id)
                 .map((row) => (
