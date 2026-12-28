@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { rankFinanceOffers, rankFinanceOfferSources } from './finance-offer-ranking';
+import { financeProviderFixture } from './fixtures/finance-offer-provider';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const asOf = '2026-07-01T11:00:00Z';
@@ -109,4 +110,27 @@ it('normalizes source evidence before ranking and applies account policy', () =>
       asOf,
     ),
   ).toThrow('duplicate_finance_offer');
+});
+
+it('validates synthetic provider responses through normalization and ranking', () => {
+  const { offer: _offer, ...account } = candidate(1, 10000);
+  const result = rankFinanceOfferSources(
+    [{ ...account, source: financeProviderFixture.verified }],
+    asOf,
+  );
+  expect(result.ranked).toMatchObject([
+    {
+      offerId: financeProviderFixture.verified.offer.id,
+      netExpectedMinor: 9500,
+    },
+  ]);
+  expect(() =>
+    rankFinanceOfferSources([{ ...account, source: financeProviderFixture.invalid }], asOf),
+  ).toThrow();
+  const indicative = rankFinanceOfferSources(
+    [{ ...account, source: financeProviderFixture.indicative }],
+    asOf,
+  );
+  expect(indicative.ranked).toEqual([]);
+  expect(indicative.unknown).toEqual([financeProviderFixture.verified.offer.id]);
 });
