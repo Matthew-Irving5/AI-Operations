@@ -355,3 +355,4 @@ export * from './digital-estate-storage';
 
 export * from './travel-cost';
 export * from './travel-lodging-feasibility';
+export * from './travel-ranking';
