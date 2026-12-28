@@ -15,6 +15,10 @@ const service = createClient(
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 Deno.serve((request) =>
   handle(request, {
+    link: async (params) =>
+      await service.from("conversation_entity_links").insert(params).select(
+        "id",
+      ).single(),
     canTransition: canTransitionConversationStatus,
     transition: async (owner, id, from, to) =>
       await service.from("conversations")
