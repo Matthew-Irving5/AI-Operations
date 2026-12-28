@@ -71,5 +71,6 @@ export * from './travel-plan.ts';
 export * from './health-plan.ts';
 export * from './finance-opportunities.ts';
 export * from './finance-offer.ts';
+export * from './finance-offer-source.ts';
 export * from './finance-account-eligibility.ts';
 export * from './finance-offer-decision.ts';
