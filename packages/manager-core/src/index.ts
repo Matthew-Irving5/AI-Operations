@@ -359,3 +359,4 @@ export * from './travel-cost';
 export * from './travel-lodging-feasibility';
 export * from './travel-ranking';
 export * from './travel-plan-ranking';
+export * from './travel-watch-observation';
