@@ -980,3 +980,76 @@ export async function githubConnectionReadinessData(): Promise<
     error: null,
   };
 }
+
+const providerId = z
+  .string()
+  .regex(/^[a-zA-Z0-9_-]{1,255}$/)
+  .nullable();
+const deliveryRow = z
+  .object({
+    notification_id: z.uuid(),
+    owner_id: z.uuid(),
+    delivery_status: z.string(),
+    recorded_at: z.iso.datetime({ offset: true }),
+    sent_at: z.iso.datetime({ offset: true }).nullable(),
+    provider_message_id: providerId,
+    provider_thread_id: providerId,
+    conversation_id: z.uuid().nullable(),
+    report_id: z.uuid().nullable(),
+    action_id: z.uuid().nullable(),
+    run_id: z.uuid().nullable(),
+  })
+  .transform((row) => {
+    const status =
+      row.delivery_status === 'sent' && row.sent_at && row.provider_message_id
+        ? 'Sent'
+        : ['failed', 'dead_letter'].includes(row.delivery_status)
+          ? 'Failed'
+          : ['pending', 'queued', 'sending'].includes(row.delivery_status)
+            ? 'Pending'
+            : 'Unconfirmed';
+    return {
+      ...row,
+      delivery_status: status,
+      actionHref: row.action_id ? '/actions/' + row.action_id : null,
+    };
+  });
+export async function deliveryStateData(): Promise<PageData<z.infer<typeof deliveryRow>[]>> {
+  const client = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await client.auth.getUser();
+  if (authError || !user) return { data: [], error: 'Sign in to view delivery status.' };
+  const { data, error } = await client.rpc('owned_delivery_state');
+  if (error)
+    return {
+      data: [],
+      error:
+        error.code === '42501'
+          ? 'Delivery status requires verification.'
+          : 'Delivery status could not be loaded.',
+    };
+  return parsedRows(data, z.array(deliveryRow.refine((row) => row.owner_id === user.id)));
+}
+
+export async function deliveryActionData(id: string) {
+  if (!z.uuid().safeParse(id).success) return null;
+  const client = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await client.auth.getUser();
+  if (!user || authError) return null;
+  const { data, error } = await client
+    .from('actions')
+    .select('id,title,status')
+    .eq('user_id', user.id)
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw new Error('Action could not be loaded.');
+  const result = z
+    .object({ id: z.literal(id), title: z.string(), status: z.string() })
+    .safeParse(data);
+  return result.success ? result.data : null;
+}
