@@ -1,4 +1,4 @@
-import { travelPlanSchema } from '@ai-operations/contracts';
+import { normalizeTravelResearchResult, travelPlanSchema } from '@ai-operations/contracts';
 import { evaluateTravelTransfers } from './travel-optimizer';
 import { evaluateTravelTimeConstraints } from './travel-time-constraints';
 import { evaluateTravelLodging } from './travel-lodging-feasibility';
@@ -54,4 +54,48 @@ export function rankTravelPlan(
     };
   });
   return rankTravelOptions(currency, options);
+}
+
+/** Recommend only a feasible, fully priced option backed by verified source evidence. */
+export function recommendTravelResearch(
+  expected: unknown,
+  result: unknown,
+  currency: string,
+  pricing: readonly TravelPlanPricing[],
+) {
+  const research = normalizeTravelResearchResult(expected, result);
+  if (research.status === 'degraded') return research;
+  const ranking = rankTravelPlan(currency, research.revision.plan, pricing);
+  const candidate = ranking.find((option) => option.provenCheapest);
+  if (!candidate)
+    return {
+      status: 'no_recommendation' as const,
+      reason: 'no_proven_feasible_cost' as const,
+      ranking,
+    };
+  const option = research.revision.options.find((item) => item.itineraryId === candidate.id)!;
+  const evidence = new Map(research.revision.evidence.map((item) => [item.id, item]));
+  const verifiedIds = option.evidenceIds.filter((id) => {
+    const item = evidence.get(id);
+    return (
+      item &&
+      item.retrievedAt !== null &&
+      ['provider_verified', 'authoritative_url'].includes(item.verificationMethod) &&
+      ['medium', 'high'].includes(item.confidence)
+    );
+  });
+  if (!verifiedIds.length)
+    return {
+      status: 'no_recommendation' as const,
+      reason: 'verified_source_missing' as const,
+      ranking,
+    };
+  return {
+    status: 'recommended' as const,
+    itineraryId: candidate.id,
+    totalMinor: candidate.totalMinor,
+    currency,
+    evidenceIds: [...verifiedIds].sort(),
+    ranking,
+  };
 }
