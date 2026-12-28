@@ -36,6 +36,7 @@ functions, so an unclassified definer cannot silently become an API.
 
 | service_role | append_owned_web_message(uuid,uuid,jsonb,text) | Authenticated and allowlisted web owner only. Atomically records an inbound message and detects conflicting retries. |
 | service_role | commit_worker_inventory(uuid,uuid,uuid,jsonb,text) | Signed worker submission. Locks the paired device and scan, then commits inventory, audit and workflow completion atomically. |
+| service_role | conversation_unread(uuid,uuid,uuid[],uuid[]) | Verified conversation owner. Records explicit visible IDs and lists remaining unread items without acknowledging actions. |
 | service_role | create_owned_conversation(uuid,public.conversation_origin_channel,text,text,uuid,text) | Web Chat or Gmail ingestion after verifying the owner or mailbox. The RPC atomically creates the conversation and its owner and manager participants. |
 
 ## Intentionally not callable through the Data API

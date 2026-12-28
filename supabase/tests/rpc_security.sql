@@ -55,6 +55,7 @@ insert into rpc_security_expected values
   ('public.mark_instrumented_ai_call_submitted(uuid,text)', false, false, true),
   ('public.calculate_instrumented_ai_cost(uuid,bigint,bigint,bigint,integer,bigint,uuid)', false, false, true),
   ('public.append_owned_web_message(uuid,uuid,jsonb,text)', false, false, true),
+  ('public.conversation_unread(uuid,uuid,uuid[],uuid[])', false, false, true),
   ('public.create_owned_conversation(uuid,public.conversation_origin_channel,text,text,uuid,text)', false, false, true),
   -- AI-17 delegation and handoff entry points are server-owned; lifecycle
   -- helpers remain internal or are invoked only by PostgreSQL triggers/cron.
