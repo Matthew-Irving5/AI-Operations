@@ -45,6 +45,21 @@ it('compares bounded weeks only when both have comparable observations', () => {
     .toThrow('duplicate_training_observation');
 });
 
+it('aggregates a large synthetic history into the two bounded weeks', () => {
+  const observations = Array.from({ length: 1200 }, (_, index) => ({
+    ...sample,
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    observedAt: index < 600 ? '2026-06-25T09:00:00Z' : '2026-07-01T09:00:00Z',
+    value: 60,
+  }));
+  const trend = calculateWeeklyTrainingTrend(
+    'manual', 'workout_duration', [...observations].reverse(), '2026-07-02T09:00:00Z',
+  );
+  expect(trend).toMatchObject({ currentTotal: 600, previousTotal: 600, change: 0 });
+  expect(trend.currentIds).toEqual(observations.slice(600).map((entry) => entry.id).sort());
+  expect(trend.previousIds).toEqual(observations.slice(0, 600).map((entry) => entry.id).sort());
+});
+
 it('distinguishes stale, fresh and unavailable source observations', () => {
   const now = '2026-07-01T10:00:00Z';
   expect(evaluateTrainingSourceFreshness('manual', [sample], now, 59))
