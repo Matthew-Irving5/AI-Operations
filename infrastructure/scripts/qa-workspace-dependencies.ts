@@ -2,6 +2,7 @@ import { cpSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export const localSupabaseWorkspaceFiles = [
+  'packages/manager-core/src/action-execution.ts',
   'packages/contracts/src/agents.ts',
   'packages/contracts/src/action-policy.ts',
   'packages/contracts/src/career-opportunity-fit.ts',
