@@ -1,5 +1,5 @@
 begin;
-select plan(58);
+select plan(60);
 
 select ok((select count(distinct m.code)=8 from public.manager_capabilities c join public.managers m on m.id=c.manager_id where c.contract_version=1), 'capabilities are seeded for all eight canonical managers');
 select ok(has_column_privilege('service_role','public.managers','id','SELECT'), 'trusted fixture lookup can read manager IDs');
@@ -202,5 +202,11 @@ select is((select status::text from public.execution_requests where idempotency_
 select is((select count(*) from public.execution_receipts where idempotency_key='test-completion-1'),
   1::bigint, 'Completion writes one receipt');
 
+select is((public.load_canonical_action_execution_request(id)->'executionRequest'->>'requiredCapability'),
+  required_capability,'Loaded canonical request includes capability')
+from public.execution_requests where idempotency_key='test-completion-1';
+select is((select count(*) from jsonb_object_keys(public.load_canonical_action_execution_request(r.id)->'executionRequest')),
+  31::bigint,'Strict request projection includes all fields without internal claim or policy data')
+from public.execution_requests r where idempotency_key='test-completion-1';
 select * from finish();
 rollback;
