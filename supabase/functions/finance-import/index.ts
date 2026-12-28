@@ -329,6 +329,36 @@ Deno.serve(async (request) => {
       requestId,
     );
   }
+  const close = deriveFinanceClose(
+    parsed.rows,
+    payload.openingBalance,
+    payload.closingBalance,
+  );
+  // Completed replays returned above. Check new evidence before archiving it.
+  const locked = await service.from("finance_close_periods").select("id")
+    .eq("user_id", identity.user.id).eq("readiness", "closed")
+    .lte("period_start", close.periodEnd).gte("period_end", close.periodStart)
+    .limit(1);
+  if (locked.error || !locked.data) {
+    return failure(
+      requestId,
+      "close_lookup_failed",
+      503,
+      "persistence.close_lookup",
+      "Could not verify whether the statement overlaps a closed period.",
+      "Retry once the period lookup is available.",
+    );
+  }
+  if (locked.data.length) {
+    return failure(
+      requestId,
+      "finance_period_closed",
+      409,
+      "persistence.close_lookup",
+      "The statement overlaps a closed period. No statement or transactions were added.",
+      "Review the closed period and request a correction before importing new evidence.",
+    );
+  }
   const archiveUrl = Deno.env.get("FINANCE_ARCHIVE_GATEWAY_URL");
   const archiveSecret = Deno.env.get("FINANCE_ARCHIVE_GATEWAY_SECRET");
   if (!archiveUrl || !archiveSecret) {
@@ -482,11 +512,6 @@ Deno.serve(async (request) => {
       "Do not retry blindly; provide the request ID so the archived statement can be reconciled.",
     );
   }
-  const close = deriveFinanceClose(
-    parsed.rows,
-    payload.openingBalance,
-    payload.closingBalance,
-  );
   const closeResult = await service
     .from("finance_close_periods")
     .upsert(
