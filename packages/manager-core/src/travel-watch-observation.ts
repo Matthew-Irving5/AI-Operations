@@ -56,12 +56,13 @@ export type TravelTimeBaseline = Readonly<{
   subject: TravelWatchSubject;
   value: string;
 }>;
+/** User-selected positive whole minutes, inclusive of the boundary. Direction is relative to the planned time. */
 export type TravelTimeThreshold = Readonly<{
   minutes: number;
   direction: 'earlier' | 'later' | 'either';
 }>;
 
-/** Compare a verified time observation with the original planned time. */
+/** Compare against the original planned time without advancing the baseline or sending a notification. */
 export function compareTravelWatchTime(
   subject: TravelWatchSubject,
   baseline: TravelTimeBaseline,
