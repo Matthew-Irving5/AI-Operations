@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /** Inventory metadata from one validated, owner-scoped scan. */
 export type InventoryFingerprint = {
   pathToken: string;
@@ -56,4 +58,41 @@ export function duplicateInventoryFindings(
         classification: 'duplicate_observation',
       };
     });
+}
+
+/** Identify the same duplicate group across scans without including scan identity. */
+export function fingerprintDuplicateInventoryFinding(
+  scope: Readonly<{ userId: string; deviceId: string }>,
+  finding: DuplicateInventoryFinding,
+): string {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (
+    !uuid.test(scope.userId) ||
+    !uuid.test(scope.deviceId) ||
+    finding.classification !== 'duplicate_observation' ||
+    !/^[a-f0-9]{64}$/.test(finding.sha256)
+  )
+    throw new Error('invalid_duplicate_finding_scope');
+  const derived = duplicateInventoryFindings(
+    finding.scanId,
+    finding.pathTokens.map((pathToken) => ({
+      pathToken,
+      sizeBytes: finding.sizeBytes,
+      sha256: finding.sha256,
+    })),
+  )[0];
+  if (!derived || derived.estimatedReclaimableBytes !== finding.estimatedReclaimableBytes)
+    throw new Error('invalid_duplicate_finding');
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        'duplicate_inventory:v1',
+        scope.userId.toLowerCase(),
+        scope.deviceId.toLowerCase(),
+        derived.sha256,
+        derived.sizeBytes,
+        derived.pathTokens,
+      ]),
+    )
+    .digest('hex');
 }
