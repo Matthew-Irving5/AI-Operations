@@ -9,6 +9,12 @@ const limit = z.int().min(1).max(100).default(25);
 const query = z.discriminatedUnion("operation", [
   searchInput,
   z.strictObject({
+    operation: z.literal("unread"),
+    conversationId: z.uuid(),
+    seenMessages: z.array(z.uuid()).max(100).default([]),
+    seenAttention: z.array(z.uuid()).max(100).default([]),
+  }),
+  z.strictObject({
     operation: z.literal("list"),
     limit,
     cursor: cursor.extend({ at: timestamp.nullable() }).optional(),
@@ -70,6 +76,32 @@ export async function readPage(
   }
   const page = input.data;
   if (page.operation === "search") return searchConversations(db, owner, page);
+  if (page.operation === "unread") {
+    if (page.seenMessages.length + page.seenAttention.length > 100) {
+      return Response.json({ code: "invalid_checkpoint" }, { status: 400 });
+    }
+    const { data, error } = await db.rpc("conversation_unread", {
+      p_user_id: owner,
+      p_conversation_id: page.conversationId,
+      p_seen_messages: page.seenMessages,
+      p_seen_attention: page.seenAttention,
+    });
+    if (error?.code === "42501") {
+      return Response.json({ code: "conversation_not_found" }, { status: 404 });
+    }
+    const result = z.strictObject({
+      count: z.int().nonnegative(),
+      items: z.array(
+        z.strictObject({
+          kind: z.enum(["message", "attention"]),
+          id: z.uuid(),
+        }),
+      ).max(100),
+    }).refine((r) => r.items.length === Math.min(100, r.count)).safeParse(data);
+    return error || !result.success
+      ? unavailable()
+      : Response.json(result.data);
+  }
   const owned = db.from("conversations").select(columns).eq("user_id", owner);
   if (page.operation === "list") {
     const q = owned.order("last_message_at", {
