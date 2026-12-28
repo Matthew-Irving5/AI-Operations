@@ -4,7 +4,11 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
 export const searchInput = z.strictObject({
   operation: z.literal("search"),
   query: z.string().trim().min(2).max(100).refine(
-    (value) => !/[*\u0000-\u001f\u007f]/u.test(value),
+    (value) =>
+      Array.from(value).every((character) => {
+        const code = character.charCodeAt(0);
+        return character !== "*" && code >= 32 && code !== 127;
+      }),
     "Search contains unsupported characters",
   ),
   limit: z.int().min(1).max(100).default(25),
