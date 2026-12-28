@@ -62,3 +62,24 @@ it.each([
     blockers,
   });
 });
+
+it('reconciles a large synthetic settled history exactly', () => {
+  const history = Array.from({ length: 1200 }, (_, index) => ({
+    externalId: `synthetic-${index}`,
+    transactionDate: '2026-12-01',
+    description: 'Synthetic ledger entry',
+    amount: index % 2 === 0 ? '1.01' : '-1.00',
+    amountMinor: index % 2 === 0 ? 101n : -100n,
+    status: 'settled' as const,
+  }));
+  const entries = [...history, { ...settled, externalId: 'pending', status: 'pending' as const }];
+  const close = deriveFinanceClose(entries, '90071992547410.01', '90071992547416.01');
+  expect(close).toMatchObject({
+    readiness: 'ready', amountTotalMinor: 600n,
+    calculatedClosingMinor: 9007199254741601n, closingDifferenceMinor: 0n,
+  });
+  const mismatch = deriveFinanceClose(entries, '90071992547410.01', '90071992547416.00');
+  expect(mismatch).toMatchObject({
+    readiness: 'blocked', closingDifferenceMinor: -1n, blockers: ['closing_balance_mismatch'],
+  });
+});
