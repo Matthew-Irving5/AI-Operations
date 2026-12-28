@@ -4,7 +4,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.0";
 export const searchInput = z.strictObject({
   operation: z.literal("search"),
   query: z.string().trim().min(2).max(100).refine(
-    (value) => !/[\\*\u0000-\u001f\u007f]/u.test(value),
+    (value) => !/[*\u0000-\u001f\u007f]/u.test(value),
     "Search contains unsupported characters",
   ),
   limit: z.int().min(1).max(100).default(25),
@@ -23,7 +23,11 @@ const resultSchema = z.object({
 // PostgREST's logic grammar requires quoted values. Escape LIKE metacharacters
 // separately so user input remains a literal substring.
 function searchPattern(query: string) {
-  return "%" + query.replace(/[%_]/g, "\\$&") + "%";
+  return "%" +
+    query.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll(
+      "_",
+      "\\_",
+    ) + "%";
 }
 
 export async function searchConversations(

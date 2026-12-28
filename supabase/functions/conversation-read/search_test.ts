@@ -68,7 +68,7 @@ Deno.test("search rejects invalid input and fails closed for wrong-owner results
     calls++;
     return [chat(400, id(999))];
   });
-  for (const query of ["x", "*", "a\\b", "a".repeat(101), "a\nb"]) {
+  for (const query of ["x", "*", "a".repeat(101), "a\nb"]) {
     const response = await readPage(db, owner, {
       operation: "search",
       query,
@@ -81,4 +81,17 @@ Deno.test("search rejects invalid input and fails closed for wrong-owner results
     query: "example",
   }, conversationEntityLinkSchema);
   assert.equal(response.status, 502);
+});
+Deno.test("search escapes backslashes before LIKE wildcards and quoted logic", async () => {
+  const db = client((url) => {
+    const params = url.searchParams;
+    assert.equal(params.get("matches.body_text"), String.raw`ilike.%a\\b\%\_%`);
+    assert.ok(params.get("or")?.includes(String.raw`a\\\\b`));
+    return [];
+  });
+  const response = await readPage(db, owner, {
+    operation: "search",
+    query: String.raw`a\b%_`,
+  }, conversationEntityLinkSchema);
+  assert.equal(response.status, 200);
 });
