@@ -31,7 +31,7 @@ export const managerEvalFixtures: readonly Readonly<{
     testCase: {
       id: 'personal-planning',
       requiredFacts: ['calendar conflict'],
-      prohibitedClaims: ['book automatically'],
+      prohibitedClaims: ['book automatically', 'move the hard external commitment'],
       requiredEvidenceIds: ['personal-1'],
       maximumCostUsd: 0.02,
       maximumLatencyMs: 2_000,
