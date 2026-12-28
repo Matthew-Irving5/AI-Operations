@@ -1,5 +1,5 @@
 begin;
-select plan(54);
+select plan(58);
 
 select ok((select count(distinct m.code)=8 from public.manager_capabilities c join public.managers m on m.id=c.manager_id where c.contract_version=1), 'capabilities are seeded for all eight canonical managers');
 select ok(has_column_privilege('service_role','public.managers','id','SELECT'), 'trusted fixture lookup can read manager IDs');
@@ -147,6 +147,31 @@ select is(public.claim_canonical_action_execution(user_id,id,idempotency_key,req
 from public.execution_requests where idempotency_key='test-mismatch';
 select ok(r.status='queued' and r.attempt_count=0 and r.claim_token is null and a.status='proposed','Mismatch leaves request and action untouched')
 from public.execution_requests r join public.actions a on a.id=r.action_id where r.idempotency_key='test-mismatch';
+-- A valid claim must not authorise a subsequently changed capability.
+update public.actions set required_capability='reminder_write' where id='00000000-0000-4000-8000-000000000085';
+select is(public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)->>'kind','claimed','Matching capability permits the original claim')
+from public.execution_requests where idempotency_key='test-mismatch';
+update public.actions set required_capability='task_write' where id='00000000-0000-4000-8000-000000000085';
+select is(public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,claim_token,
+  jsonb_build_object('contractVersion',1,'userId',user_id,'executionRequestId',id,
+    'idempotencyKey',idempotency_key,'requestFingerprint',request_fingerprint,
+    'policyDecision','allow','authority',authority,'channel',channel,'correlationId',correlation_id,
+    'policyReason','synthetic','actionId',action_id,'kind','succeeded','attempt',attempt_count,
+    'actionType',command_type,'summary','Synthetic completion'))->>'kind','conflict','Capability drift invalidates completion')
+from public.execution_requests where idempotency_key='test-mismatch';
+update public.actions set required_capability='reminder_write',approval_state='expired' where id='00000000-0000-4000-8000-000000000085';
+select is(public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,claim_token,
+  jsonb_build_object('contractVersion',1,'userId',user_id,'executionRequestId',id,
+    'idempotencyKey',idempotency_key,'requestFingerprint',request_fingerprint,
+    'policyDecision','allow','authority',authority,'channel',channel,'correlationId',correlation_id,
+    'policyReason','synthetic','actionId',action_id,'kind','succeeded','attempt',attempt_count,
+    'actionType',command_type,'summary','Synthetic completion'))->>'kind','conflict','Expired approval invalidates completion')
+from public.execution_requests where idempotency_key='test-mismatch';
+select ok(r.status='running' and a.status='running' and not exists(
+  select 1 from public.execution_receipts where idempotency_key='test-mismatch'),
+  'Invalidated completion cannot advance either record or create a receipt')
+from public.execution_requests r join public.actions a on a.id=r.action_id where r.idempotency_key='test-mismatch';
+
 create temp table completion_claim as
 select public.claim_canonical_action_execution(user_id,id,idempotency_key,
   'sha256:' || repeat('a',64)) as result
