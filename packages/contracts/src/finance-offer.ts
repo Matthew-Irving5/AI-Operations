@@ -9,6 +9,8 @@ const offerSchema = z.strictObject({
     return url.protocol === 'https:' && !url.username && !url.password;
   }),
   observedAt: timestamp,
+  sourceAuthority: z.enum(['primary', 'authoritative', 'secondary', 'unknown']),
+  conditions: z.array(z.string().trim().min(1)).min(1),
   deadline: timestamp,
   rewardMinor: minor,
   costsMinor: minor,
@@ -41,7 +43,9 @@ export function evaluateFinanceOffer(input: unknown, asOf: string) {
     requirement.verification === 'verified' && requirement.evidenceIds.length > 0;
   const excluded = Date.parse(offer.deadline) <= now ||
     offer.requirements.some((requirement) => verified(requirement) && requirement.result === 'fail');
-  const uncertain = Date.parse(offer.observedAt) > now ||
+  const age = now - Date.parse(offer.observedAt);
+  const uncertain = age < 0 || age > 24 * 60 * 60 * 1000 ||
+    !['primary', 'authoritative'].includes(offer.sourceAuthority) ||
     offer.requirements.some((requirement) => !verified(requirement) || requirement.result === 'unknown');
   return Object.freeze({
     ...offer, grossExpectedMinor: Number(gross), netExpectedMinor: Number(net),

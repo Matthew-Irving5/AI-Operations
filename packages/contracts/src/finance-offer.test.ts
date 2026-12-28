@@ -3,6 +3,7 @@ import { evaluateFinanceOffer } from './finance-offer';
 
 const id = '00000000-0000-4000-8000-000000000122';
 const offer = {
+  sourceAuthority: 'primary', conditions: ['Keep the account open for the stated period.'],
   id, sourceUrl: 'https://example.com/offer', observedAt: '2026-07-01T10:00:00Z',
   deadline: '2026-07-10T10:00:00Z', rewardMinor: 12345, costsMinor: 200,
   probabilityBps: 7500, currency: 'GBP', effort: 'low', risk: 'unknown',
@@ -25,4 +26,7 @@ it('excludes hard failures and expired offers and retains missing evidence as un
   expect(evaluateFinanceOffer({ ...offer, requirements: [{ ...offer.requirements[0], evidenceIds: [] }] }, now).eligibility)
     .toBe('unknown');
   expect(evaluateFinanceOffer(offer, '2026-06-01T10:00:00Z').eligibility).toBe('unknown');
+  expect(evaluateFinanceOffer(offer, '2026-07-02T10:00:01Z').eligibility).toBe('unknown');
+  expect(evaluateFinanceOffer({ ...offer, sourceAuthority: 'secondary' }, now).eligibility).toBe('unknown');
+  expect(() => evaluateFinanceOffer({ ...offer, conditions: [] }, now)).toThrow();
 });
