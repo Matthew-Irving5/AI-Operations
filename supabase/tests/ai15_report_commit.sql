@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(22);
 
 create temporary table ai15_fixture_owner (user_id uuid not null, email text not null) on commit drop;
 do $fixture$
@@ -99,6 +99,9 @@ select is((select status::text from public.workflow_runs where id = '00000000-00
 select is((select status::text from public.job_queue where deduplication_key = 'ai15-report-commit-job'), 'succeeded', 'report and queue completion commit atomically');
 select is((select count(*)::integer from public.notifications where dedupe_key = 'workflow-report:00000000-0000-4000-8000-000000000316'), 1, 'report policy creates one account-linked notification');
 select is((select recipient from public.notifications where dedupe_key = 'workflow-report:00000000-0000-4000-8000-000000000316'), (select email from ai15_fixture_owner), 'notification recipient comes from the linked user account');
+select is((select delivery_context from public.notifications where dedupe_key='workflow-report:00000000-0000-4000-8000-000000000316'),
+  (select jsonb_build_object('runId',run_id,'reportId',id) from public.reports where run_id='00000000-0000-4000-8000-000000000316'),
+  'workflow notification links the committed report and run');
 select is((select count(*)::integer from public.actions where run_id = '00000000-0000-4000-8000-000000000316'), 1, 'validated actions persist as proposals once and remain approval-gated');
 select is(
   (select count(*)::integer from public.trace_events event
