@@ -1,3 +1,4 @@
+import React from 'react';
 import type { spendData } from '../../../lib/platform-data';
 
 type Forecast = Awaited<ReturnType<typeof spendData>>['forecast'];
@@ -8,27 +9,31 @@ export function ForecastMetrics({
   forecast,
   recurringCap,
 }: Readonly<{ forecast: Forecast; recurringCap: RecurringCap }>) {
-  if (!forecast.data) {
-    return forecast.error ? null : <p className="card">No spend forecast is available yet.</p>;
-  }
-  const metrics = [
-    ['Actual to date', money(forecast.data.actual_spend)],
-    ['Expected to date', money(forecast.data.expected_completed)],
-    ['Original month-end', money(forecast.data.original_month_end)],
-    ['Adjusted forecast', money(forecast.data.adjusted_month_end)],
-    ['Forecast confidence', forecast.data.confidence],
-  ];
+  const metrics = forecast.data
+    ? [
+        ['Actual to date', money(forecast.data.actual_spend)],
+        ['Expected to date', money(forecast.data.expected_completed)],
+        ['Original month-end', money(forecast.data.original_month_end)],
+        ['Adjusted forecast', money(forecast.data.adjusted_month_end)],
+        ['Forecast confidence', forecast.data.confidence],
+      ]
+    : [];
   return (
     <section className="grid">
+      {!forecast.data && !forecast.error ? (
+        <p className="card">No spend forecast is available yet.</p>
+      ) : null}
       {metrics.map(([label, value]) => (
         <article className="card" key={label}>
           <div className="label">{label}</div>
           <div className="value">{value}</div>
         </article>
       ))}
-      {recurringCap.data?.budget_month === forecast.data.month ? (
+      {recurringCap.data ? (
         <article className="card">
-          <div className="label">Recurring hard cap · {forecast.data.month.slice(0, 7)}</div>
+          <div className="label">
+            Recurring hard cap · {recurringCap.data.budget_month.slice(0, 7)}
+          </div>
           <div className="value">
             {recurringCap.data.currency} {recurringCap.data.hard_cap}
           </div>
@@ -36,9 +41,7 @@ export function ForecastMetrics({
       ) : (
         <article className="card">
           <div className="label">Recurring hard cap</div>
-          <p>
-            {recurringCap.error ?? 'No recurring hard cap is available for this forecast month.'}
-          </p>
+          <p>{recurringCap.error ?? 'No recurring hard cap is available yet.'}</p>
         </article>
       )}
     </section>
