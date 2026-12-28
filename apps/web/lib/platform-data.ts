@@ -317,15 +317,24 @@ export async function approvalsData(): Promise<PageData<z.infer<typeof approvalS
     : parsedRows(data, z.array(approvalSchema));
 }
 
-export async function tracesData(): Promise<PageData<z.infer<typeof traceSchema>[]>> {
+export async function tracesData(
+  correlationId?: string | string[],
+): Promise<PageData<z.infer<typeof traceSchema>[]>> {
+  const filter =
+    correlationId === undefined || correlationId === ''
+      ? null
+      : z.string().uuid().safeParse(correlationId);
+  if (filter && !filter.success) {
+    return { data: [], error: 'Enter a valid correlation ID.' };
+  }
   const client = await createSupabaseServerClient();
-  const { data, error } = await client
+  let query = client
     .from('trace_events')
     .select(
       'id,correlation_id,run_id,step_id,ai_call_id,parent_event_id,environment,build_version,occurred_at,outcome,archive_reference,event_type,severity,created_at',
-    )
-    .order('created_at', { ascending: false })
-    .limit(100);
+    );
+  if (filter?.success) query = query.eq('correlation_id', filter.data);
+  const { data, error } = await query.order('created_at', { ascending: false }).limit(100);
   return error
     ? { data: [], error: 'Traces could not be loaded.' }
     : parsedRows(data, z.array(traceSchema));
