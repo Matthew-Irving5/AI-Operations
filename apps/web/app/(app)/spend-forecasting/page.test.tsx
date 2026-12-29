@@ -62,7 +62,7 @@ describe('Spend forecast availability', () => {
     expect(html).not.toContain('No spend forecast');
   });
 
-  it('shows the exact cap and currency only for the forecast month', async () => {
+  it('shows the exact cap and currency with their own month', async () => {
     const forecast = {
       data: {
         month: '2026-12-01',
@@ -92,8 +92,9 @@ describe('Spend forecast availability', () => {
       calls: { data: [], error: null },
     });
     html = renderToStaticMarkup(await SpendForecastingPage());
-    expect(html).toContain('No recurring hard cap is available for this forecast month.');
-    expect(html).not.toContain('1234567890.10');
+    expect(html).toContain('Forecast month · 2026-12');
+    expect(html).toContain('Recurring hard cap · 2026-11');
+    expect(html).toContain('1234567890.10');
     vi.mocked(spendData).mockResolvedValue({
       breakdown: { data: null, error: null },
       forecast,

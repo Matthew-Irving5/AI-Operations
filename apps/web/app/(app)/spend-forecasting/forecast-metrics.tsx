@@ -19,31 +19,36 @@ export function ForecastMetrics({
       ]
     : [];
   return (
-    <section className="grid">
-      {!forecast.data && !forecast.error ? (
-        <p className="card">No spend forecast is available yet.</p>
+    <>
+      {forecast.data ? (
+        <p className="label">Forecast month · {forecast.data.month.slice(0, 7)}</p>
       ) : null}
-      {metrics.map(([label, value]) => (
-        <article className="card" key={label}>
-          <div className="label">{label}</div>
-          <div className="value">{value}</div>
-        </article>
-      ))}
-      {recurringCap.data ? (
-        <article className="card">
-          <div className="label">
-            Recurring hard cap · {recurringCap.data.budget_month.slice(0, 7)}
-          </div>
-          <div className="value">
-            {recurringCap.data.currency} {recurringCap.data.hard_cap}
-          </div>
-        </article>
-      ) : (
-        <article className="card">
-          <div className="label">Recurring hard cap</div>
-          <p>{recurringCap.error ?? 'No recurring hard cap is available yet.'}</p>
-        </article>
-      )}
-    </section>
+      <section className="grid">
+        {!forecast.data && !forecast.error ? (
+          <p className="card">No spend forecast is available yet.</p>
+        ) : null}
+        {metrics.map(([label, value]) => (
+          <article className="card" key={label}>
+            <div className="label">{label}</div>
+            <div className="value">{value}</div>
+          </article>
+        ))}
+        {recurringCap.data ? (
+          <article className="card">
+            <div className="label">
+              Recurring hard cap · {recurringCap.data.budget_month.slice(0, 7)}
+            </div>
+            <div className="value">
+              {recurringCap.data.currency} {recurringCap.data.hard_cap}
+            </div>
+          </article>
+        ) : (
+          <article className="card">
+            <div className="label">Recurring hard cap</div>
+            <p>{recurringCap.error ?? 'No recurring hard cap is available yet.'}</p>
+          </article>
+        )}
+      </section>
+    </>
   );
 }

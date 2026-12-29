@@ -3,8 +3,23 @@ import { formatActualCost, formatCallCost } from '../../../lib/spend-actual-cost
 import { CostChart } from './cost-chart';
 import { ForecastMetrics } from './forecast-metrics';
 import { SpendCostBreakdown } from './spend-cost-breakdown';
+import { requireAal2 } from '../../../lib/auth';
+import { forecastExample } from './forecast-qa';
 
-export default async function SpendForecastingPage() {
+export default async function SpendForecastingPage({
+  searchParams,
+}: Readonly<{ searchParams?: Promise<Record<string, string | string[] | undefined>> }> = {}) {
+  const example = forecastExample(process.env.APP_ENV, (await searchParams) ?? {});
+  if (example) {
+    await requireAal2();
+    return (
+      <>
+        <h1>AI Spend &amp; Forecasting</h1>
+        <p className="notice">Synthetic staging example. No live spending data is shown.</p>
+        <ForecastMetrics {...example} />
+      </>
+    );
+  }
   const { forecast, recurringCap, calls, breakdown } = await spendData();
   return (
     <>
