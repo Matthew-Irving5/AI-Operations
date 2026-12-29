@@ -162,7 +162,11 @@ function createIsolatedSupabaseProject(
   const seed = readFileSync(seedPath, 'utf8');
   writeFileSync(
     seedPath,
-    seed.replace(
+    (
+      seed +
+      '\n' +
+      readFileSync(join(repositoryRoot, 'tests/e2e/operations-qa.sql'), 'utf8')
+    ).replace(
       "crypt('synthetic-only', gen_salt('bf'))",
       `crypt('${localTestPassword}', gen_salt('bf'))`,
     ),
