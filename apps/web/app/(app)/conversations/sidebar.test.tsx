@@ -54,6 +54,31 @@ it('shows owner-scoped history, source, recency, unread count and URL selection'
   expect(mocks.timeline).not.toHaveBeenCalled();
 });
 
+it('preserves the reader order and shows channel and updated unread counts across reads', async () => {
+  mocks.list.mockResolvedValue({
+    items: [
+      row,
+      {
+        ...row,
+        id: other,
+        subject: 'Older web thread',
+        originating_channel: 'web_chat',
+        last_message_at: null,
+      },
+    ],
+    nextCursor: null,
+  });
+  mocks.unread.mockImplementation(async (_client, threadId: string) => (threadId === id ? 0 : 3));
+  const html = await render(other);
+  expect(html.indexOf('Synthetic planning')).toBeLessThan(html.indexOf('Older web thread'));
+  expect(html).toContain('Web chat');
+  expect(html).toContain('No activity yet');
+  expect(html).toContain('0 unread');
+  expect(html).toContain('3 unread');
+  mocks.unread.mockImplementation(async () => 1);
+  expect(await render(other)).toContain('1 unread');
+});
+
 it('loads a selected thread outside the first page and rejects invalid selection', async () => {
   mocks.timeline.mockResolvedValue({
     conversation: { ...row, id: other, subject: 'Older thread' },
