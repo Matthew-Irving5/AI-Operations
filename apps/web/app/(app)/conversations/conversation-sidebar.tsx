@@ -1,7 +1,11 @@
 import Link from 'next/link';
 import type { ConversationListPage } from '../../../lib/conversation-list';
+import { conversationLocation } from '../../../lib/conversation-navigation';
 
-export type ConversationSidebarRow = ConversationListPage['items'][number] & {
+export type ConversationSidebarRow = Pick<
+  ConversationListPage['items'][number],
+  'id' | 'subject' | 'status' | 'current_manager_code' | 'originating_channel' | 'last_message_at'
+> & {
   unreadCount: number | null;
 };
 
@@ -25,7 +29,12 @@ export function managerLabel(code: string) {
 export function ConversationSidebar({
   rows,
   selectedId,
-}: Readonly<{ rows: ConversationSidebarRow[]; selectedId: string | null }>) {
+  location,
+}: Readonly<{
+  rows: ConversationSidebarRow[];
+  selectedId: string | null;
+  location: Omit<Parameters<typeof conversationLocation>[0], 'thread'>;
+}>) {
   if (!rows.length) return <p>No conversations are available yet.</p>;
   return (
     <nav aria-label="Conversation list" className="conversation-sidebar">
@@ -33,7 +42,7 @@ export function ConversationSidebar({
         {rows.map((row) => (
           <li key={row.id}>
             <Link
-              href={'/conversations?thread=' + encodeURIComponent(row.id)}
+              href={conversationLocation({ ...location, thread: row.id })}
               prefetch={false}
               aria-current={row.id === selectedId ? 'page' : undefined}
               className="conversation-sidebar__link"

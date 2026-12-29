@@ -156,6 +156,55 @@ Deno.test("timeline returns compact links only for visible owner-scoped messages
   }
 });
 
+Deno.test("list pages retain tied recency and undated rows without duplicates", async () => {
+  const at = "2026-12-01T12:00:00.123456+00:00";
+  const records = Array.from({ length: 103 }, (_, index) => ({
+    ...chat,
+    id: id(103 - index),
+    originating_channel: index % 2 ? "gmail" : "web_chat",
+    last_message_at: index < 90 ? at : null,
+  }));
+  const db = client((url) => {
+    const params = url.searchParams;
+    assert.equal(params.get("user_id"), "eq." + owner);
+    assert.equal(params.get("order"), "last_message_at.desc.nullslast,id.desc");
+    assert.equal(params.get("limit"), "26");
+    const logic = params.get("or");
+    const nullId = params.get("id");
+    if (logic) {
+      assert.ok(logic.includes("last_message_at.lt." + at));
+      assert.ok(logic.includes("last_message_at.is.null"));
+      const cursorId = /id\.lt\.([0-9a-f-]+)/.exec(logic)?.[1];
+      assert.ok(cursorId);
+      return records.filter((record) =>
+        record.last_message_at === null || record.id < cursorId
+      ).slice(0, 26);
+    }
+    if (nullId) {
+      assert.equal(params.get("last_message_at"), "is.null");
+      return records.filter((record) =>
+        record.last_message_at === null && record.id < nullId.slice(3)
+      ).slice(0, 26);
+    }
+    return records.slice(0, 26);
+  });
+  const seen: string[] = [];
+  let cursor: { at: string | null; id: string } | null = null;
+  do {
+    const response = await readPage(db, owner, {
+      operation: "list",
+      limit: 25,
+      ...(cursor ? { cursor } : {}),
+    });
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    seen.push(...page.items.map((item: { id: string }) => item.id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual(seen, records.map((record) => record.id));
+  assert.equal(new Set(seen).size, 103);
+});
+
 Deno.test("null last-message cursors continue by ID and retain owner scope", async () => {
   const db = client((url) => {
     assert.equal(url.searchParams.get("user_id"), "eq." + owner);

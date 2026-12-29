@@ -21,6 +21,7 @@ const resultSchema = z.object({
   subject: z.string(),
   status: z.enum(["open", "closed", "archived"]),
   current_manager_code: z.string(),
+  originating_channel: z.enum(["gmail", "web_chat"]),
   last_message_at: z.iso.datetime({ offset: true }).nullable(),
 });
 
@@ -44,7 +45,7 @@ export async function searchConversations(
     '"';
   const q = db.from("conversations")
     .select(
-      "id,user_id,subject,status,current_manager_code,last_message_at,matches:conversation_messages(id)",
+      "id,user_id,subject,status,current_manager_code,originating_channel,last_message_at,matches:conversation_messages(id)",
     )
     .eq("user_id", owner)
     .eq("matches.user_id", owner)

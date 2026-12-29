@@ -35,6 +35,7 @@ const chat = (n: number, user = owner) => ({
   subject: "Example",
   status: "open",
   current_manager_code: "personal",
+  originating_channel: "gmail",
   last_message_at: null,
   matches: [{ id: id(700), body_reference: "private" }],
   metadata: { trace: "private" },

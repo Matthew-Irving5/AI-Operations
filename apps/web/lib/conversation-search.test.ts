@@ -10,12 +10,16 @@ const item = {
   subject: 'Synthetic subject',
   status: 'open',
   current_manager_code: 'personal',
+  originating_channel: 'gmail',
   last_message_at: null,
 };
 
 function client(result: { data: unknown; error: unknown }) {
   const invoke = vi.fn().mockResolvedValue(result);
-  return { invoke, supabase: { functions: { invoke } } as unknown as Pick<SupabaseClient, 'functions'> };
+  return {
+    invoke,
+    supabase: { functions: { invoke } } as unknown as Pick<SupabaseClient, 'functions'>,
+  };
 }
 
 describe('conversation search caller', () => {

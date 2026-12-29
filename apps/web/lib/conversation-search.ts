@@ -9,6 +9,7 @@ const searchPage = z.object({
       subject: z.string(),
       status: z.enum(['open', 'closed', 'archived']),
       current_manager_code: z.string(),
+      originating_channel: z.enum(['gmail', 'web_chat']),
       last_message_at: z.string().datetime({ offset: true }).nullable(),
     }),
   ),
