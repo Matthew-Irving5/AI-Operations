@@ -1,3 +1,5 @@
+import { uploadSource } from '../../../../../../supabase/functions/_shared/archive-producer';
+import { sha256Hex } from '../../../../lib/archive-gateway';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
@@ -17,6 +19,35 @@ describe('private finance archive gateway authentication', () => {
         ARCHIVE_BUCKET: { get, put },
       },
     });
+  });
+
+  it('returns a verified acknowledgement to the Finance producer across replay', async () => {
+    const text = 'synthetic,1';
+    const bytes = new TextEncoder().encode(text);
+    const sha256 = await sha256Hex(bytes);
+    const userId = '11111111-1111-4111-8111-111111111111';
+    get.mockResolvedValue({
+      size: bytes.length,
+      customMetadata: { userId, sha256 },
+      httpMetadata: { contentType: 'text/csv' },
+      arrayBuffer: async () => bytes.buffer,
+    });
+    put.mockResolvedValueOnce({}).mockResolvedValueOnce(null);
+    const send = () =>
+      uploadSource(
+        {
+          project: 'https://jqtssfrfocnibffdkqch.supabase.co',
+          endpoint:
+            'https://ai-operations-staging.ai-operations.workers.dev/api/internal/finance-archive',
+          secret: 'synthetic-backend-secret',
+        },
+        { domain: 'finance', day: '2026-12-29', userId, text, sha256 },
+        async (url, init) => POST(new Request(url, init)),
+      );
+    const created = await send();
+    expect(created).toMatchObject({ ok: true, replay: false, sha256, userId, bytes: bytes.length });
+    expect(await send()).toEqual({ ...created, replay: true });
+    expect(get).toHaveBeenCalledTimes(2);
   });
 
   it('rejects public and incorrect credentials before accessing storage', async () => {

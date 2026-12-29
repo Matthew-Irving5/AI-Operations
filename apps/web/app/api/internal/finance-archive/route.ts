@@ -207,7 +207,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json(
-    { key: objectKey, bytes: content.length },
+    { ...verified, replay },
     { status: replay ? 200 : 201, headers: { 'x-request-id': requestId } },
   );
 }
