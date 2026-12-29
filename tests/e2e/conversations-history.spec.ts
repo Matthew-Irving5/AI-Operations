@@ -18,6 +18,38 @@ test('history keeps selection and unread counts across pages, refresh and search
   await page.keyboard.press('Enter');
   const selected = page.getByRole('region', { name: 'Selected conversation' });
   await expect(selected).toContainText('QA conversation 01');
+  const history = page.getByRole('region', { name: 'Message history' });
+  await expect(history.getByRole('article')).toHaveCount(3);
+  await expect(history.getByRole('article').nth(1)).toContainText('Synthetic handoff');
+  await expect(history.getByRole('article').last()).toContainText('Synthetic finance report');
+  await page.getByRole('button', { name: 'Jump to latest' }).click();
+  await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const summary = history.locator('summary');
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await expect(history.getByRole('link', { name: /Open report/ })).toHaveAttribute(
+    'href',
+    '/reports?report=29122026-0149-4000-8000-000000000002',
+  );
+  await expect(history.getByRole('link', { name: /Open run/ })).toHaveAttribute(
+    'href',
+    '/operations?run=29122026-0149-4000-8000-000000000001',
+  );
+  await expect(history.getByRole('link', { name: /Synthetic AI-147 evidence/ })).toHaveAttribute(
+    'href',
+    '/ai-traces-audit?run=29122026-0149-4000-8000-000000000001',
+  );
+  await history.evaluate((el) => {
+    el.scrollTop = 120;
+  });
+  const response = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().includes('/conversations'),
+  );
+  await page.getByRole('button', { name: 'Refresh messages' }).click();
+  await response;
+  await expect(page.getByRole('button', { name: 'Refresh messages' })).toBeEnabled();
+  expect(await history.evaluate((el) => el.scrollTop)).toBe(120);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
   await expect(first).toContainText('1 unread');
   await page.getByRole('link', { name: 'Next page' }).click();

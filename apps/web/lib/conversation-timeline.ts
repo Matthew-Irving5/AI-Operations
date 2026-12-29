@@ -24,6 +24,7 @@ const timelinePage = z.object({
       conversation_id: z.string().uuid(),
       created_at: timestamp,
       body_text: z.string().nullable(),
+      manager_code: z.string().nullish(),
       sender_kind: z.string(),
       channel: z.string(),
       semantic_type: z.string(),

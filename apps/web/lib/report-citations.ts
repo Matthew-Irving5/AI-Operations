@@ -25,7 +25,7 @@ export type ReportCitation = Readonly<{
   expiresAt: string | null;
 }>;
 
-function safeExternalUrl(value: string | null): string | null {
+export function safeExternalUrl(value: string | null): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
@@ -106,60 +106,33 @@ export async function reportSectionsWithCitations(reportIds: readonly string[]):
   } = await client.auth.getUser();
   if (authError || !user) return { data: [], error: 'Sign in to view report sources.' };
 
-  const sections = await client
-    .from('report_sections')
-    .select('id,report_id,title,content,display_order')
-    .in('report_id', [...new Set(reportIds)])
-    .order('display_order');
-  const parsed = z.array(sectionSchema).safeParse(sections.data);
+  const sections = await client.rpc('owned_report_sections', {
+    p_reports: [...new Set(reportIds)],
+  });
+  const parsed = z
+    .array(sectionSchema.extend({ sources: z.array(referenceSchema) }))
+    .safeParse(sections.data);
   if (
     sections.error ||
     !parsed.success ||
     parsed.data.some((row) => !reportIds.includes(row.report_id))
-  ) {
+  )
     return { data: [], error: 'Report section could not be loaded.' };
-  }
-  if (parsed.data.length === 0) return { data: [], error: null };
-
-  const links = await client
-    .from('evidence_links')
-    .select('user_id,entity_id,entity_type,relation,evidence_reference_id')
-    .eq('user_id', user.id)
-    .in(
-      'entity_id',
-      parsed.data.map((row) => row.id),
-    )
-    .eq('entity_type', 'report_section')
-    .eq('relation', 'supports');
-  if (links.error)
-    return {
-      data: parsed.data.map((row) => ({ ...row, citations: [] })),
-      error: 'Report sources could not be loaded.',
-    };
-  const ids = (links.data ?? []).flatMap((row: { evidence_reference_id: unknown }) =>
-    idSchema.safeParse(row.evidence_reference_id).success
-      ? [row.evidence_reference_id as string]
-      : [],
-  );
-  if (ids.length === 0)
-    return {
-      data: parsed.data.map((row) => ({ ...row, citations: [] })),
-      error: null,
-    };
-  const references = await client
-    .from('evidence_references')
-    .select('id,user_id,source_type,source_url,title,expires_at')
-    .eq('user_id', user.id)
-    .in('id', [...new Set(ids)]);
-  if (references.error)
-    return {
-      data: parsed.data.map((row) => ({ ...row, citations: [] })),
-      error: 'Report sources could not be loaded.',
-    };
   return {
-    data: parsed.data.map((row) => ({
+    data: parsed.data.map(({ sources, ...row }) => ({
       ...row,
-      citations: selectReportCitations(user.id, row.id, links.data ?? [], references.data ?? []),
+      citations: selectReportCitations(
+        user.id,
+        row.id,
+        sources.map((source) => ({
+          user_id: source.user_id,
+          entity_id: row.id,
+          entity_type: 'report_section',
+          relation: 'supports',
+          evidence_reference_id: source.id,
+        })),
+        sources,
+      ),
     })),
     error: null,
   };

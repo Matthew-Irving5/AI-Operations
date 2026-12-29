@@ -43,7 +43,7 @@ export default async function ReportsPage({
                 {report.run_id ? (
                   <>
                     {' '}
-                    � <a href={'/ai-traces-audit?run=' + report.run_id}>View run trace</a>
+                    · <a href={'/ai-traces-audit?run=' + report.run_id}>View run trace</a>
                   </>
                 ) : null}
               </p>
