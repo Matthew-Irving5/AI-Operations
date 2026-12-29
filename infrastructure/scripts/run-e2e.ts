@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { requiredBrowsersFromPlaywrightArgs, runLocalQaPreflight } from './local-qa-preflight';
+import { localTestUserId } from '../../apps/web/lib/local-test-auth';
 import { configureLocalAuthCallback } from './local-auth-config';
 import { copyLocalSupabaseWorkspaceFiles } from './qa-workspace-dependencies';
 
@@ -165,11 +166,16 @@ function createIsolatedSupabaseProject(
     (
       seed +
       '\n' +
-      readFileSync(join(repositoryRoot, 'tests/e2e/operations-qa.sql'), 'utf8')
-    ).replace(
-      "crypt('synthetic-only', gen_salt('bf'))",
-      `crypt('${localTestPassword}', gen_salt('bf'))`,
-    ),
+      readFileSync(join(repositoryRoot, 'tests/e2e/operations-qa.sql'), 'utf8') +
+      '\n' +
+      readFileSync(join(repositoryRoot, 'tests/e2e/conversations-qa.sql'), 'utf8')
+    )
+      // The database-only owner is a legacy UUID. Edge and web schemas require an RFC UUID.
+      .replaceAll('00000000-0000-0000-0000-000000000101', localTestUserId)
+      .replace(
+        "crypt('synthetic-only', gen_salt('bf'))",
+        `crypt('${localTestPassword}', gen_salt('bf'))`,
+      ),
     'utf8',
   );
   return { temporaryRoot: workdir, projectDirectory };

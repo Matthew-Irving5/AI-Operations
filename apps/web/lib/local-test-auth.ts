@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { stagingTarget } from './live-e2e-safety';
 
 export const localTestAuthFlag = 'LOCAL_TEST_AUTH';
-export const localTestUserId = '00000000-0000-0000-0000-000000000101';
+export const localTestUserId = '00000000-0000-4000-8000-000000000101';
 
 const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const authFlagSchema = z.enum(['1', 'true']);
