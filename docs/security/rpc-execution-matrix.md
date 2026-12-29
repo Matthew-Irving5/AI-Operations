@@ -8,6 +8,9 @@ functions, so an unclassified definer cannot silently become an API.
 
 ## Approved application callers
 
+Authenticated AAL2 operators may read their own bounded queue and run metadata through
+`owned_operations_queue(uuid)`. This read never changes leases or triggers execution.
+
 Only the service role can call `queue_approved_action(uuid,uuid,uuid,text,jsonb)`.
 Inputs are owner, action, approval, persisted idempotency key and proposed payload.
 The approval binds the lowercase hex SHA-256 of the UTF-8 PostgreSQL JSONB text.
