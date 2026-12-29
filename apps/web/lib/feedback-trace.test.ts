@@ -38,7 +38,7 @@ describe('feedback trace context', () => {
     expect(await feedbackData()).toEqual({ data: [feedback], error: null });
     expect(mocks.from).toHaveBeenCalledExactlyOnceWith('feedback');
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
-      'id,positive,categories,status,created_at,reports(title,report_type,workflow_runs(correlation_id))',
+      'id,report_id,positive,categories,status,created_at,reports(title,report_type,workflow_runs(correlation_id,workflow_definitions(code)))',
     );
     expect(mocks.limit).toHaveBeenCalledExactlyOnceWith(50);
   });

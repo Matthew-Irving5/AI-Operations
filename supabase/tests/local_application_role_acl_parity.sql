@@ -59,6 +59,7 @@ WITH grants AS (
       -- AI-125 helper grants are checked in ai125_training_plan_versions.sql.
       to_regprocedure('public.valid_training_sessions(jsonb,date,date)'),
       -- Current recurring cap read is checked in rpc_security.sql.
+      to_regprocedure('public.owned_feedback_evaluations(uuid[])'),
       to_regprocedure('public.owned_operations_queue(uuid)'),
       to_regprocedure('public.owned_delivery_state()'),
       to_regprocedure('public.current_recurring_cap()'),

@@ -32,7 +32,7 @@ describe('report reads', () => {
     expect(await reportsData()).toEqual({ data: [report], error: null });
     expect(mocks.from).toHaveBeenCalledExactlyOnceWith('reports');
     expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
-      'id,title,report_type,summary,status,created_at',
+      'id,run_id,title,report_type,summary,status,created_at',
     );
     expect(mocks.order).toHaveBeenCalledExactlyOnceWith('created_at', { ascending: false });
     expect(mocks.limit).toHaveBeenCalledExactlyOnceWith(50);

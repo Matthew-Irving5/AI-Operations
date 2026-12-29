@@ -1,12 +1,16 @@
+import React from 'react';
 import { tracesData } from '../../../lib/platform-data';
 
+import { TraceDetails } from './trace-details';
 export default async function TracesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ correlation?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { correlation } = await searchParams;
-  const { data: traces, error } = await tracesData(correlation);
+  const filters = await searchParams;
+  const { correlation } = filters;
+  const field = (name: string) => (typeof filters[name] === 'string' ? filters[name] : '');
+  const { data: traces, error } = await tracesData(correlation, filters);
   return (
     <>
       <h1>AI Traces &amp; Audit</h1>
@@ -21,6 +25,27 @@ export default async function TracesPage({
           maxLength={36}
           defaultValue={!error && typeof correlation === 'string' ? correlation : ''}
         />
+        <label>
+          Run ID
+          <input name="run" maxLength={36} defaultValue={field('run')} />
+        </label>
+        <label>
+          Severity
+          <select name="severity" defaultValue={field('severity')}>
+            <option value="">All severities</option>
+            {['debug', 'info', 'warning', 'error'].map((level) => (
+              <option key={level}>{level}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Recorded from (UTC)
+          <input type="datetime-local" name="from" defaultValue={field('from')} />
+        </label>
+        <label>
+          Through (UTC)
+          <input type="datetime-local" name="to" defaultValue={field('to')} />
+        </label>
         <button type="submit">Search traces</button> <a href="/ai-traces-audit">Clear search</a>
       </form>
       {error ? (
@@ -30,12 +55,21 @@ export default async function TracesPage({
       ) : null}
       {error ? null : traces.length === 0 ? (
         <p className="card">
-          {correlation ? 'No traces match this correlation ID.' : 'No workflow traces yet.'}
+          {correlation
+            ? 'No traces match this correlation ID.'
+            : Object.values(filters).some(Boolean)
+              ? 'No traces match these filters.'
+              : 'No workflow traces yet.'}
         </p>
       ) : (
         <section className="stack" aria-label="Workflow traces">
           {traces.map((trace) => (
-            <article className="card" key={trace.id}>
+            <article
+              style={{ overflowWrap: 'anywhere' }}
+              id={trace.id}
+              className="card"
+              key={trace.id}
+            >
               <div className="label">
                 {trace.severity} ·{' '}
                 {new Date(trace.occurred_at ?? trace.created_at).toLocaleString('en-GB', {
@@ -43,6 +77,10 @@ export default async function TracesPage({
                 })}
               </div>
               <h2>{trace.event_type}</h2>
+              <p>
+                Event ID: <code>{trace.id}</code>
+              </p>
+              <TraceDetails value={trace.redacted_payload} />
               <p>
                 Correlation: <code>{trace.correlation_id}</code>
               </p>

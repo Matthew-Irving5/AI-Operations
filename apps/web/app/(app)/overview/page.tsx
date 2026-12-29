@@ -54,6 +54,15 @@ export default async function Overview() {
                 {new Date(report.created_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
               </Text>
               <Heading level={3}>{report.title}</Heading>
+              <p>
+                <a href={'/feedback-quality?report=' + report.id}>View feedback</a>
+                {report.run_id ? (
+                  <>
+                    {' '}
+                    � <a href={'/ai-traces-audit?run=' + report.run_id}>View run trace</a>
+                  </>
+                ) : null}
+              </p>
               <Text>{report.summary}</Text>
             </Surface>
           ))}
