@@ -30,12 +30,13 @@ export function buildArchiveObjectKey(
   filename: string,
   objectId: string,
   capturedAt = new Date(),
+  domain: 'finance' | 'health' = 'finance',
 ): string {
   const prefix = environment === 'production' ? 'prod' : 'staging';
   const year = capturedAt.getUTCFullYear().toString().padStart(4, '0');
   const month = (capturedAt.getUTCMonth() + 1).toString().padStart(2, '0');
   const day = capturedAt.getUTCDate().toString().padStart(2, '0');
-  return `${prefix}/${userId}/finance/${year}/${month}/${day}/statement/${digest.slice(0, 2)}/${objectId}-${sanitizeArchiveFilename(filename)}`;
+  return `${prefix}/${userId}/${domain}/${year}/${month}/${day}/${domain === 'finance' ? 'statement' : 'raw-health-export'}/${digest.slice(0, 2)}/${objectId}-${sanitizeArchiveFilename(filename)}`;
 }
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {

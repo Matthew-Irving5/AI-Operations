@@ -23,6 +23,7 @@ export function isArchiveReplayKey(
   userId: string,
   digest: string,
   filename: string,
+  domain: 'finance' | 'health' = 'finance',
 ): boolean {
   if (key.length > 1024) return false;
   const parts = key.split('/');
@@ -38,7 +39,9 @@ export function isArchiveReplayKey(
     date.toISOString().slice(0, 10) !== `${year}-${month}-${day}`
   )
     return false;
-  return key === buildArchiveObjectKey(environment, userId, digest, filename, objectId, date);
+  return (
+    key === buildArchiveObjectKey(environment, userId, digest, filename, objectId, date, domain)
+  );
 }
 
 export async function storeImmutableArchive(
@@ -54,6 +57,7 @@ export async function storeImmutableArchive(
     filename: string;
   },
   requestId: string,
+  domain: 'finance' | 'health' = 'finance',
 ) {
   if (
     !parseArchiveUploadMetadata(expected) ||
@@ -63,6 +67,7 @@ export async function storeImmutableArchive(
       expected.userId,
       expected.sha256,
       expected.filename,
+      domain,
     ) ||
     content.byteLength !== expected.bytes ||
     !constantTimeEqual(await sha256Hex(content), expected.sha256)
@@ -77,7 +82,7 @@ export async function storeImmutableArchive(
         sha256: expected.sha256,
         userId: expected.userId,
         requestId,
-        source: 'finance_upload',
+        source: domain === 'finance' ? 'finance_upload' : 'health_upload',
       },
     });
     const verified = await verifyArchiveObject(bucket, key, expected);
