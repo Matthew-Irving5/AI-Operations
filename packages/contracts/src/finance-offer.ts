@@ -20,12 +20,16 @@ const offerSchema = z.strictObject({
   risk: z.enum(['low', 'medium', 'high', 'unknown']),
   uncertainty: z.enum(['low', 'medium', 'high', 'unknown']),
   nextAction: z.enum(['review_terms', 'verify_eligibility', 'decline']),
-  requirements: z.array(z.strictObject({
-    key: z.string().trim().min(1),
-    result: z.enum(['pass', 'fail', 'unknown']),
-    verification: z.enum(['verified', 'unverified']),
-    evidenceIds: z.array(z.uuid()),
-  })).min(1),
+  requirements: z
+    .array(
+      z.strictObject({
+        key: z.string().trim().min(1),
+        result: z.enum(['pass', 'fail', 'unknown']),
+        verification: z.enum(['verified', 'unverified']),
+        evidenceIds: z.array(z.uuid()),
+      }),
+    )
+    .min(1),
 });
 
 /** Evaluate sourced offer evidence without opening accounts or assuming eligibility. */
@@ -39,16 +43,29 @@ export function evaluateFinanceOffer(input: unknown, asOf: string) {
   if (net > BigInt(Number.MAX_SAFE_INTEGER) || net < BigInt(Number.MIN_SAFE_INTEGER)) {
     throw new Error('offer_value_out_of_range');
   }
-  const verified = (requirement: typeof offer.requirements[number]) =>
+  const verified = (requirement: (typeof offer.requirements)[number]) =>
     requirement.verification === 'verified' && requirement.evidenceIds.length > 0;
-  const excluded = Date.parse(offer.deadline) <= now ||
-    offer.requirements.some((requirement) => verified(requirement) && requirement.result === 'fail');
+  const excluded =
+    Date.parse(offer.deadline) <= now ||
+    offer.requirements.some(
+      (requirement) => verified(requirement) && requirement.result === 'fail',
+    );
   const age = now - Date.parse(offer.observedAt);
-  const uncertain = age < 0 || age > 24 * 60 * 60 * 1000 ||
+  const uncertain =
+    age < 0 ||
+    age > 24 * 60 * 60 * 1000 ||
     !['primary', 'authoritative'].includes(offer.sourceAuthority) ||
-    offer.requirements.some((requirement) => !verified(requirement) || requirement.result === 'unknown');
+    offer.requirements.some(
+      (requirement) => !verified(requirement) || requirement.result === 'unknown',
+    );
   return Object.freeze({
-    ...offer, grossExpectedMinor: Number(gross), netExpectedMinor: Number(net),
-    eligibility: excluded ? 'excluded' as const : uncertain ? 'unknown' as const : 'eligible' as const,
+    ...offer,
+    grossExpectedMinor: Number(gross),
+    netExpectedMinor: Number(net),
+    eligibility: excluded
+      ? ('excluded' as const)
+      : uncertain
+        ? ('unknown' as const)
+        : ('eligible' as const),
   });
 }

@@ -73,9 +73,7 @@ export const IntegratedMainPromotionEvidenceSchema = z
 export function authorizeIntegratedMainPromotion(input: unknown) {
   const value = IntegratedMainPromotionInputSchema.parse(input);
   const { evidence, stagingRun } = value;
-  if (
-    value.requestedSha !== value.currentMainSha
-  ) {
+  if (value.requestedSha !== value.currentMainSha) {
     throw new Error('stale_integrated_main_sha');
   }
   if (
@@ -115,7 +113,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const input: unknown = JSON.parse(readFileSync(0, 'utf8'));
     process.stdout.write(JSON.stringify(authorizeIntegratedMainPromotion(input)) + '\n');
   } catch (error) {
-    process.stderr.write(error instanceof Error ? error.message + '\n' : 'invalid_release_evidence\n');
+    process.stderr.write(
+      error instanceof Error ? error.message + '\n' : 'invalid_release_evidence\n',
+    );
     process.exitCode = 1;
   }
 }

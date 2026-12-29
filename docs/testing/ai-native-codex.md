@@ -1,6 +1,6 @@
 # Codex and Instant
 
-Follow [AGENTS.md](../../AGENTS.md) for continuous pickup. Use the same ownership rules for Remote Desktop sessions.
+Linear remains the work queue. Follow [AGENTS.md](../../AGENTS.md) for continuous pickup. Use the same ownership rules for Remote Desktop sessions.
 
 ## Installed on the authorized Windows Codex host
 

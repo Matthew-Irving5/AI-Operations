@@ -21,16 +21,30 @@ describe('private attachment validation', () => {
   };
 
   it('requires matching detected MIME, filename extension and bounded actual bytes', () => {
-    expect(validateAttachment(input, policy)).toEqual({ ok: true, mimeType: 'application/pdf', bytes: 4 });
-    expect(validateAttachment({ ...input, detectedMime: 'text/plain' }, policy))
-      .toEqual({ ok: false, code: 'invalid_mime' });
-    expect(validateAttachment({ ...input, filename: 'synthetic.exe' }, policy))
-      .toEqual({ ok: false, code: 'invalid_mime' });
-    expect(validateAttachment({ ...input, content: new Uint8Array(5) }, policy))
-      .toEqual({ ok: false, code: 'invalid_size' });
-    expect(validateAttachment({ ...input, filename: '../synthetic.pdf' }, policy))
-      .toEqual({ ok: false, code: 'invalid_filename' });
-    expect(validateAttachment(input, { ...policy, maxBytes: 0 }))
-      .toEqual({ ok: false, code: 'invalid_policy' });
+    expect(validateAttachment(input, policy)).toEqual({
+      ok: true,
+      mimeType: 'application/pdf',
+      bytes: 4,
+    });
+    expect(validateAttachment({ ...input, detectedMime: 'text/plain' }, policy)).toEqual({
+      ok: false,
+      code: 'invalid_mime',
+    });
+    expect(validateAttachment({ ...input, filename: 'synthetic.exe' }, policy)).toEqual({
+      ok: false,
+      code: 'invalid_mime',
+    });
+    expect(validateAttachment({ ...input, content: new Uint8Array(5) }, policy)).toEqual({
+      ok: false,
+      code: 'invalid_size',
+    });
+    expect(validateAttachment({ ...input, filename: '../synthetic.pdf' }, policy)).toEqual({
+      ok: false,
+      code: 'invalid_filename',
+    });
+    expect(validateAttachment(input, { ...policy, maxBytes: 0 })).toEqual({
+      ok: false,
+      code: 'invalid_policy',
+    });
   });
 });

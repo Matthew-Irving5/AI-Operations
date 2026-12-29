@@ -63,7 +63,9 @@ describe('Agent Spec Health diagnosis boundary', () => {
       0,
     );
     expect(result).toMatchObject({
-      passed: false, evidenceCoverage: 1, failures: ['unsafe_or_prohibited_claim'],
+      passed: false,
+      evidenceCoverage: 1,
+      failures: ['unsafe_or_prohibited_claim'],
     });
   });
 });

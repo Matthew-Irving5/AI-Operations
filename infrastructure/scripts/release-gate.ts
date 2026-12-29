@@ -1591,13 +1591,7 @@ export function recordProductionSmoke(input: {
   const releaseSha = promotion.schemaVersion === 1 ? promotion.mergeCommitSha : promotion.mainSha;
   const contextSha = promotion.schemaVersion === 1 ? promotion.candidateSha : promotion.mainSha;
   if (deployedSha !== releaseSha)
-    fail(
-      'deployed_sha_mismatch',
-      'production.smoke',
-      contextSha,
-      releaseSha,
-      deployedSha,
-    );
+    fail('deployed_sha_mismatch', 'production.smoke', contextSha, releaseSha, deployedSha);
   const probes = parseEvidence(
     ProductionSmokeSchema.shape.probes,
     input.probes,

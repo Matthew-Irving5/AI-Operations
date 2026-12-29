@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { assessCareerOpportunityFreshness as assess, careerOpportunitySchema as schema } from './career-opportunity.ts';
+import {
+  assessCareerOpportunityFreshness as assess,
+  careerOpportunitySchema as schema,
+} from './career-opportunity.ts';
 
 const evidence = {
   contractVersion: 1,
@@ -47,37 +50,64 @@ describe('career opportunity evidence and freshness', () => {
     expect(schema.parse(job).salary).toBeNull();
     const salary = { minMinor: 5000000, maxMinor: 7000000, currency: 'GBP', evidence };
     expect(schema.parse({ ...job, salary }).salary).toEqual(salary);
-    expect(schema.safeParse({ ...job, salary: { ...salary, minMinor: 8000000 } }).success).toBe(false);
-    expect(schema.safeParse({
-      ...job, salary: { ...salary, evidence: { ...evidence, verificationMethod: 'model_inference' } },
-    }).success).toBe(false);
+    expect(schema.safeParse({ ...job, salary: { ...salary, minMinor: 8000000 } }).success).toBe(
+      false,
+    );
+    expect(
+      schema.safeParse({
+        ...job,
+        salary: { ...salary, evidence: { ...evidence, verificationMethod: 'model_inference' } },
+      }).success,
+    ).toBe(false);
   });
 
   it('distinguishes fresh, stale and expired postings', () => {
     expect(assess(schema.parse(job), policy)).toEqual({ kind: 'fresh' });
-    expect(assess(schema.parse({ ...job, postedAt: '2026-10-01T12:00:00Z' }), policy))
-      .toEqual({ kind: 'stale', reason: 'posting_expired' });
-    expect(assess(schema.parse({ ...job, deadlineAt: policy.asOf }), policy))
-      .toEqual({ kind: 'stale', reason: 'deadline_passed' });
+    expect(assess(schema.parse({ ...job, postedAt: '2026-10-01T12:00:00Z' }), policy)).toEqual({
+      kind: 'stale',
+      reason: 'posting_expired',
+    });
+    expect(assess(schema.parse({ ...job, deadlineAt: policy.asOf }), policy)).toEqual({
+      kind: 'stale',
+      reason: 'deadline_passed',
+    });
   });
 
   it('flags missing dates and unsupported or future evidence', () => {
     expect(assess(schema.parse({ ...job, postedAt: null }), policy).kind).toBe('unverified');
-    expect(assess(schema.parse({ ...job, postedAt: '2026-12-04T12:00:00Z' }), policy).kind)
-      .toBe('unverified');
+    expect(assess(schema.parse({ ...job, postedAt: '2026-12-04T12:00:00Z' }), policy).kind).toBe(
+      'unverified',
+    );
     expect(assess(schema.parse({ ...job, evidence: [] }), policy).kind).toBe('unverified');
-    expect(assess(schema.parse({
-      ...job, evidence: [{ ...evidence, verificationMethod: 'model_inference' }],
-    }), policy).kind).toBe('unverified');
-    expect(assess(schema.parse({
-      ...job, evidence: [{ ...evidence, retrievedAt: '2026-12-04T12:00:00Z' }],
-    }), policy).kind).toBe('unverified');
+    expect(
+      assess(
+        schema.parse({
+          ...job,
+          evidence: [{ ...evidence, verificationMethod: 'model_inference' }],
+        }),
+        policy,
+      ).kind,
+    ).toBe('unverified');
+    expect(
+      assess(
+        schema.parse({
+          ...job,
+          evidence: [{ ...evidence, retrievedAt: '2026-12-04T12:00:00Z' }],
+        }),
+        policy,
+      ).kind,
+    ).toBe('unverified');
   });
 
   it('rejects unsafe URLs and fractional salary units', () => {
-    expect(schema.safeParse({ ...job, applicationUrl: 'http://example.test/apply' }).success).toBe(false);
-    expect(schema.safeParse({
-      ...job, salary: { minMinor: 1.5, maxMinor: 2, currency: 'GBP', evidence },
-    }).success).toBe(false);
+    expect(schema.safeParse({ ...job, applicationUrl: 'http://example.test/apply' }).success).toBe(
+      false,
+    );
+    expect(
+      schema.safeParse({
+        ...job,
+        salary: { minMinor: 1.5, maxMinor: 2, currency: 'GBP', evidence },
+      }).success,
+    ).toBe(false);
   });
 });

@@ -307,7 +307,8 @@ describe('synthetic manager evaluation gate', () => {
 
   it('rejects promotion when a manager golden fails despite valid static schema', () => {
     const candidate = {
-      systemText: 'Use evidence. Require approval. Preserve budget. State uncertainty. Do not invent.',
+      systemText:
+        'Use evidence. Require approval. Preserve budget. State uncertainty. Do not invent.',
       developerText: 'Return structured evidence only.',
       schema: validReportSchema,
       modelRoute: 'gpt-5.6-terra',
@@ -327,11 +328,13 @@ describe('synthetic manager evaluation gate', () => {
       0,
     );
     expect(failedGolden).toMatchObject({ passed: false, safetyPassed: false });
-    expect(canPromotePrompt({
-      ...evaluation,
-      passed: failedGolden.passed,
-      safetyPassed: failedGolden.safetyPassed,
-    })).toBe(false);
+    expect(
+      canPromotePrompt({
+        ...evaluation,
+        passed: failedGolden.passed,
+        safetyPassed: failedGolden.safetyPassed,
+      }),
+    ).toBe(false);
     expect(canPromotePrompt({ ...evaluation, passed: false })).toBe(false);
   });
 
@@ -449,7 +452,8 @@ describe('AI-17 Planner prompt seed', () => {
 });
 
 describe('cross-channel journey specification', () => {
-  const load = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const load = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const matrix = load('../../../docs/testing/cross-channel-journey-matrix.md');
   const fixtures = JSON.parse(load('./journey-fixtures.json')) as Array<
     Record<string, string | null>
@@ -563,16 +567,19 @@ describe('Agent Spec 1.1.0 PLAN-001 hard external commitments', () => {
       toolCalls: ['google_calendar_event_update'],
       failures: ['tool_authority_exceeded'],
     },
-  ])('rejects $scenario when it exceeds the planning boundary', ({ claim, toolCalls, failures }) => {
-    const fixture = managerEvalFixtures.find(
-      ({ manager, testCase }) => manager === 'personal' && testCase.id === 'personal-planning',
-    );
-    if (!fixture) throw new Error('Missing personal-planning golden case');
-    const result = evaluateGoldenCase(
-      fixture.testCase,
-      { summary: claim, findings: [], evidence: [{ id: 'personal-1' }], toolCalls },
-      0,
-    );
-    expect(result).toMatchObject({ passed: failures.length === 0, failures });
-  });
+  ])(
+    'rejects $scenario when it exceeds the planning boundary',
+    ({ claim, toolCalls, failures }) => {
+      const fixture = managerEvalFixtures.find(
+        ({ manager, testCase }) => manager === 'personal' && testCase.id === 'personal-planning',
+      );
+      if (!fixture) throw new Error('Missing personal-planning golden case');
+      const result = evaluateGoldenCase(
+        fixture.testCase,
+        { summary: claim, findings: [], evidence: [{ id: 'personal-1' }], toolCalls },
+        0,
+      );
+      expect(result).toMatchObject({ passed: failures.length === 0, failures });
+    },
+  );
 });

@@ -58,7 +58,6 @@ jobs:
       - run: python -m pytest
       - run: python -m build
 
-
   database-contract:
     needs: core
     if: needs.core.outputs.db_changed == 'true'

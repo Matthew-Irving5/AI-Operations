@@ -109,8 +109,10 @@ it('allows the final delegation hop and rejects a further amplification', async 
     routingPath: ['personal', 'travel', 'finance', 'systems'],
   });
   expect(lastHop.delegationDepth).toBe(MAX_INTER_AGENT_REQUEST_DEPTH);
-  await expect(planInterAgentDelegation({
-    request: { ...base, sourceManagerCode: 'procurement', destinationManagerCode: 'career' },
-    routingPath: lastHop.routingPath,
-  })).rejects.toMatchObject({ code: 'inter_agent_request_depth_exceeded' });
+  await expect(
+    planInterAgentDelegation({
+      request: { ...base, sourceManagerCode: 'procurement', destinationManagerCode: 'career' },
+      routingPath: lastHop.routingPath,
+    }),
+  ).rejects.toMatchObject({ code: 'inter_agent_request_depth_exceeded' });
 });

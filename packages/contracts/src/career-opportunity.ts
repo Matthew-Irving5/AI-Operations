@@ -3,20 +3,27 @@ import { evidenceReferenceSchema } from './evidence.ts';
 
 const text = z.string().trim().min(1).max(500);
 const timestamp = z.string().datetime({ offset: true });
-const httpsUrl = z.string().url().refine((value) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-});
+const httpsUrl = z
+  .string()
+  .url()
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  });
 
 function verifiedEvidence(evidence: z.infer<typeof evidenceReferenceSchema>) {
-  return evidence.sourceType !== 'legacy_reference' &&
+  return (
+    evidence.sourceType !== 'legacy_reference' &&
     evidence.retrievedAt !== null &&
-    ['authoritative_url', 'provider_verified', 'source_document'].includes(evidence.verificationMethod) &&
-    ['medium', 'high'].includes(evidence.confidence);
+    ['authoritative_url', 'provider_verified', 'source_document'].includes(
+      evidence.verificationMethod,
+    ) &&
+    ['medium', 'high'].includes(evidence.confidence)
+  );
 }
 
 export const careerOpportunitySchema = z.strictObject({
@@ -25,12 +32,15 @@ export const careerOpportunitySchema = z.strictObject({
   workMode: z.enum(['remote', 'hybrid', 'onsite', 'unknown']),
   location: text.nullable(),
   experience: text.nullable(),
-  salary: z.strictObject({
-    minMinor: z.number().int().nonnegative(),
-    maxMinor: z.number().int().nonnegative(),
-    currency: z.string().regex(/^[A-Z]{3}$/),
-    evidence: evidenceReferenceSchema,
-  }).refine((salary) => salary.minMinor <= salary.maxMinor && verifiedEvidence(salary.evidence)).nullable(),
+  salary: z
+    .strictObject({
+      minMinor: z.number().int().nonnegative(),
+      maxMinor: z.number().int().nonnegative(),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      evidence: evidenceReferenceSchema,
+    })
+    .refine((salary) => salary.minMinor <= salary.maxMinor && verifiedEvidence(salary.evidence))
+    .nullable(),
   postedAt: timestamp.nullable(),
   applicationUrl: httpsUrl,
   deadlineAt: timestamp.nullable(),
@@ -44,10 +54,13 @@ const freshnessPolicySchema = z.strictObject({
   maxAgeDays: z.number().int().positive(),
 });
 
-export function assessCareerOpportunityFreshness(input: CareerOpportunity, policy: {
-  asOf: string;
-  maxAgeDays: number;
-}) {
+export function assessCareerOpportunityFreshness(
+  input: CareerOpportunity,
+  policy: {
+    asOf: string;
+    maxAgeDays: number;
+  },
+) {
   const job = careerOpportunitySchema.parse(input);
   const { asOf, maxAgeDays } = freshnessPolicySchema.parse(policy);
   const now = Date.parse(asOf);
@@ -58,10 +71,12 @@ export function assessCareerOpportunityFreshness(input: CareerOpportunity, polic
     return { kind: 'unverified', reason: 'posting_date_unverified' } as const;
   }
   const postedAt = Date.parse(job.postedAt);
-  const verified = job.evidence.some((evidence) =>
-    verifiedEvidence(evidence) && evidence.retrievedAt !== null &&
-    Date.parse(evidence.retrievedAt) <= now &&
-    Date.parse(evidence.retrievedAt) >= postedAt
+  const verified = job.evidence.some(
+    (evidence) =>
+      verifiedEvidence(evidence) &&
+      evidence.retrievedAt !== null &&
+      Date.parse(evidence.retrievedAt) <= now &&
+      Date.parse(evidence.retrievedAt) >= postedAt,
   );
   if (!verified) return { kind: 'unverified', reason: 'source_unverified' } as const;
   if (now - postedAt > maxAgeDays * 86_400_000) {
