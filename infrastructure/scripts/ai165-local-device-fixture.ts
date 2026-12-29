@@ -6,7 +6,7 @@ const container = 'supabase_db_ai-operations-local';
 export const fixtureId = '16500000-0000-4000-8000-000000000001';
 export const fixtureLabel = 'AI-165 disposable revocation fixture';
 const fixtureKey = Buffer.from('AI-165 synthetic non-worker public key').toString('base64');
-const UserId = z.string().uuid();
+const UserId = z.string().guid();
 const Action = z.enum(['create', 'remove', 'prove']);
 
 export function fixtureSql(action: string, userId: string) {
@@ -22,8 +22,9 @@ insert into public.mfa_action_gates(id,user_id,action_key,expires_at)
 values ('16500000-0000-4000-8000-000000000002','${owner}','worker_device_revoke',now()+interval '2 minutes');
 select set_config('request.jwt.claims','{"sub":"${owner}","role":"authenticated","aal":"aal2"}',true);
 do $proof$
-declare result jsonb;
+declare result jsonb; prior_audits integer;
 begin
+  select count(*) into prior_audits from public.audit_events where target_id='${fixtureId}' and action_type='worker_device_revoked';
   result := public.revoke_worker_device_from_mfa_gate('${fixtureId}','16500000-0000-4000-8000-000000000002');
   if result->>'status' is distinct from 'revoked' or result->>'device_id' is distinct from '${fixtureId}' then
     raise exception 'fixture_revocation_unconfirmed';
@@ -31,7 +32,7 @@ begin
   if not exists (select 1 from public.worker_devices where id='${fixtureId}' and state='revoked' and revoked_at is not null and worker_secret_hash is null) then
     raise exception 'fixture_revocation_state_invalid';
   end if;
-  if (select count(*) from public.audit_events where target_id='${fixtureId}' and action_type='worker_device_revoked') <> 1 then
+  if (select count(*) from public.audit_events where target_id='${fixtureId}' and action_type='worker_device_revoked') <> prior_audits + 1 then
     raise exception 'fixture_revocation_audit_invalid';
   end if;
 end $proof$;

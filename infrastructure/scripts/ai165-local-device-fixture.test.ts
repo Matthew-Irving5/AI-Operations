@@ -16,6 +16,12 @@ describe('local disposable device fixture', () => {
     expect(sql).not.toMatch(/on conflict|update|delete/i);
   });
 
+  it('accepts the repository local seed UUID format', () => {
+    expect(fixtureSql('prove', '00000000-0000-0000-0000-000000000101')).toContain(
+      '00000000-0000-0000-0000-000000000101',
+    );
+  });
+
   it('limits removal to the exact fixture identity and owner', () => {
     const sql = fixtureSql('remove', owner);
     expect(sql).toContain(`where id='${fixtureId}' and user_id='${owner}'`);
