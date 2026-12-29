@@ -7812,6 +7812,7 @@ export type Database = {
           sent_at: string;
         }[];
       };
+      owned_operations_queue: { Args: { p_run_id?: string }; Returns: Json[] };
       production_onboarding_complete: { Args: { p_user_id: string }; Returns: boolean };
       promote_mobile_health_snapshot: {
         Args: { p_snapshot_id: string; p_token_hash: string };
