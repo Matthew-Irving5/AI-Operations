@@ -1,3 +1,4 @@
+import { uploadSource } from "../_shared/archive-producer.ts";
 import {
   classifyStatementReplay,
   correctionEvidence,
@@ -371,18 +372,18 @@ Deno.serve(async (request) => {
       "Configure the production finance archive gateway before importing sensitive statements.",
     );
   }
-  let archiveResponse: Response;
+  let archive: Awaited<ReturnType<typeof uploadSource>>;
   try {
-    archiveResponse = await fetch(archiveUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "text/csv",
-        "x-archive-secret": archiveSecret,
-        "x-content-sha256": digest,
-        "x-file-name": payload.statementName,
-        "x-user-id": identity.user.id,
-      },
-      body: payload.csv,
+    archive = await uploadSource({
+      project: url,
+      endpoint: archiveUrl,
+      secret: archiveSecret,
+    }, {
+      domain: "finance",
+      userId: identity.user.id,
+      day: parsed.rows[0]?.transactionDate ?? "",
+      sha256: digest,
+      text: payload.csv,
     });
   } catch {
     return failure(
@@ -394,26 +395,17 @@ Deno.serve(async (request) => {
       "Retry once; if it repeats, provide the request ID and keep the statement locally.",
     );
   }
-  const archive = (await archiveResponse.json().catch(() => null)) as {
-    key?: unknown;
-    bytes?: unknown;
-  } | null;
-  if (
-    !archiveResponse.ok ||
-    !isSafeText(archive?.key, 500) ||
-    typeof archive?.bytes !== "number" ||
-    archive.bytes < 1
-  ) {
+  if (!archive) {
     return failure(
       requestId,
       "archive_failed",
       502,
       "archive.gateway_response",
-      `The private archive gateway returned an invalid response (HTTP ${archiveResponse.status}); no database statement was created.`,
+      `The private archive gateway returned an unverified response; no database statement was created.`,
       "Retry once; if it repeats, provide the request ID for archive-gateway investigation.",
     );
   }
-  const object = await service
+  let object = await service
     .from("source_objects")
     .insert({
       user_id: identity.user.id,
@@ -427,6 +419,18 @@ Deno.serve(async (request) => {
     })
     .select("id")
     .single();
+  if (object.error?.code === "23505") {
+    object = await service.from("source_objects").select("id").eq(
+      "user_id",
+      identity.user.id,
+    )
+      .eq("r2_key", archive.key).eq("sha256", archive.sha256).eq(
+        "size_bytes",
+        archive.bytes,
+      )
+      .eq("mime_type", archive.mimeType).eq("source", "finance_upload")
+      .single();
+  }
   if (object.error || !object.data) {
     return failure(
       requestId,
