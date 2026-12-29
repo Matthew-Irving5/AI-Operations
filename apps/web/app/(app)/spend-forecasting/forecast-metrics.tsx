@@ -19,22 +19,22 @@ export function ForecastMetrics({
       ]
     : [];
   return (
-    <>
+    <section className="stack" aria-label="Forecast and recurring cap">
       {forecast.data ? (
         <p className="label">Forecast month · {forecast.data.month.slice(0, 7)}</p>
       ) : null}
-      <section className="grid">
+      <div className="grid spend-metrics">
         {!forecast.data && !forecast.error ? (
           <p className="card">No spend forecast is available yet.</p>
         ) : null}
         {metrics.map(([label, value]) => (
-          <article className="card" key={label}>
+          <article className="card stack" key={label}>
             <div className="label">{label}</div>
             <div className="value">{value}</div>
           </article>
         ))}
         {recurringCap.data ? (
-          <article className="card">
+          <article className="card stack">
             <div className="label">
               Recurring hard cap · {recurringCap.data.budget_month.slice(0, 7)}
             </div>
@@ -43,12 +43,12 @@ export function ForecastMetrics({
             </div>
           </article>
         ) : (
-          <article className="card">
+          <article className="card stack">
             <div className="label">Recurring hard cap</div>
             <p>{recurringCap.error ?? 'No recurring hard cap is available yet.'}</p>
           </article>
         )}
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
