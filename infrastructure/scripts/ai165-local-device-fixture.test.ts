@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import {
   assertLocalDockerHost,
   fixtureId,
@@ -11,38 +12,40 @@ const owner = '00000000-0000-4000-8000-000000000101';
 describe('local disposable device fixture', () => {
   it('creates a distinct offline device and never updates existing devices', () => {
     const sql = fixtureSql('create', owner);
-    expect(sql).toContain(`'${fixtureId}','${owner}','${fixtureLabel}'`);
-    expect(sql).toContain("'offline',now()");
-    expect(sql).not.toMatch(/on conflict|update|delete/i);
+    assert.ok(sql.includes(`'${fixtureId}','${owner}','${fixtureLabel}'`));
+    assert.ok(sql.includes("'offline',now()"));
+    assert.doesNotMatch(sql, /on conflict|update|delete/i);
   });
 
   it('accepts the repository local seed UUID format', () => {
-    expect(fixtureSql('prove', '00000000-0000-0000-0000-000000000101')).toContain(
-      '00000000-0000-0000-0000-000000000101',
+    assert.ok(
+      fixtureSql('prove', '00000000-0000-0000-0000-000000000101').includes(
+        '00000000-0000-0000-0000-000000000101',
+      ),
     );
   });
 
   it('limits removal to the exact fixture identity and owner', () => {
     const sql = fixtureSql('remove', owner);
-    expect(sql).toContain(`where id='${fixtureId}' and user_id='${owner}'`);
-    expect(sql).toContain(`label='${fixtureLabel}' and public_key_b64=`);
-    expect(() => fixtureSql('remove', "x'; delete from public.worker_devices; --")).toThrow();
-    expect(() => fixtureSql('unknown', owner)).toThrow();
+    assert.ok(sql.includes(`where id='${fixtureId}' and user_id='${owner}'`));
+    assert.ok(sql.includes(`label='${fixtureLabel}' and public_key_b64=`));
+    assert.throws(() => fixtureSql('remove', "x'; delete from public.worker_devices; --"));
+    assert.throws(() => fixtureSql('unknown', owner));
   });
 
   it('proves the real revoke RPC and audit inside a rolled-back transaction', () => {
     const sql = fixtureSql('prove', owner);
-    expect(sql).toContain('public.revoke_worker_device_from_mfa_gate');
-    expect(sql).toContain('worker_device_revoked');
-    expect(sql).toContain('fixture_revocation_unconfirmed');
-    expect(sql.trimEnd()).toMatch(/rollback;$/);
-    expect(sql).not.toMatch(/commit;/i);
+    assert.ok(sql.includes('public.revoke_worker_device_from_mfa_gate'));
+    assert.ok(sql.includes('worker_device_revoked'));
+    assert.ok(sql.includes('fixture_revocation_unconfirmed'));
+    assert.match(sql.trimEnd(), /rollback;$/);
+    assert.doesNotMatch(sql, /commit;/i);
   });
 
   it('rejects remote Docker endpoints', () => {
-    expect(() => assertLocalDockerHost('npipe:////./pipe/docker_engine')).not.toThrow();
-    expect(() => assertLocalDockerHost('unix:///var/run/docker.sock')).not.toThrow();
-    expect(() => assertLocalDockerHost('ssh://host')).toThrow('local_docker_context_required');
-    expect(() => assertLocalDockerHost('tcp://127.0.0.1:2375')).toThrow();
+    assert.doesNotThrow(() => assertLocalDockerHost('npipe:////./pipe/docker_engine'));
+    assert.doesNotThrow(() => assertLocalDockerHost('unix:///var/run/docker.sock'));
+    assert.throws(() => assertLocalDockerHost('ssh://host'), /local_docker_context_required/);
+    assert.throws(() => assertLocalDockerHost('tcp://127.0.0.1:2375'));
   });
 });
