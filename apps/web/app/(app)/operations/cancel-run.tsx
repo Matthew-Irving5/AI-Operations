@@ -1,26 +1,51 @@
 'use client';
+import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
-import { useState } from 'react';
-
-export function CancelRun({ runId, workflow }: Readonly<{ runId: string; workflow: string }>) {
-  const [status, setStatus] = useState('');
-  async function cancel() {
-    setStatus('Cancelling…');
+export async function requestCancellation(runId: string, refresh: () => void) {
+  try {
     const response = await fetch('/api/workflows/cancel', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ runId }),
     });
-    setStatus(
-      response.ok ? 'Cancelled. Refresh to update the queue.' : 'This run could not be cancelled.',
-    );
+    if (response.status === 409) {
+      refresh();
+      return 'The run changed and can no longer be cancelled.';
+    }
+    if (response.ok && (await response.json())?.cancelled === true) {
+      refresh();
+      return 'Cancelled.';
+    }
+    return 'Cancellation was not confirmed. Check the latest run state.';
+  } catch {
+    return 'Cancellation was not confirmed. Check your connection and refresh.';
+  }
+}
+export function CancelRun({ runId, workflow }: Readonly<{ runId: string; workflow: string }>) {
+  const [status, setStatus] = useState('');
+  const pending = useRef(false);
+  const router = useRouter();
+  async function cancel() {
+    if (pending.current) return;
+    pending.current = true;
+    setStatus('Cancelling…');
+    const result = await requestCancellation(runId, () => router.refresh());
+    pending.current = !result.startsWith('Cancellation was not confirmed');
+    setStatus(result);
   }
   return (
-    <span>
-      <button type="button" aria-label={`Cancel run ${workflow} (${runId})`} onClick={cancel}>
+    <div>
+      <p>Cancelling stops this queued run. Completed outputs are kept.</p>
+      <button
+        type="button"
+        disabled={status !== '' && !status.startsWith('Cancellation was not confirmed')}
+        aria-label={`Cancel run ${workflow} (${runId})`}
+        onClick={cancel}
+      >
         Cancel run
       </button>
-      <span aria-live="polite"> {status}</span>
-    </span>
+      <span role="status"> {status}</span>
+    </div>
   );
 }

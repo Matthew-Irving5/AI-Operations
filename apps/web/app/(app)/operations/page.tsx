@@ -1,11 +1,16 @@
 import { orderOperationsQueue } from '../../../lib/operations-view';
 import { operationsData, queueJobsData } from '../../../lib/platform-data';
-import { CancelRun } from './cancel-run';
+import { RunDetail } from './run-detail';
+import Link from 'next/link';
+import { FollowLive } from './follow-live';
 
-export default async function OperationsPage() {
+export default async function OperationsPage({
+  searchParams,
+}: { searchParams?: Promise<{ run?: string | string[] }> } = {}) {
+  const run = (await searchParams)?.run;
   const [{ data, error }, { data: jobs, error: jobsError }] = await Promise.all([
     operationsData(),
-    queueJobsData(),
+    queueJobsData(run),
   ]);
   const metrics = [
     ['Running now', data.running],
@@ -17,46 +22,32 @@ export default async function OperationsPage() {
   return (
     <>
       <h1>Operations Centre</h1>
-      <section className="grid">
-        {metrics.map(([label, value]) => (
-          <article className="card" key={label}>
-            <div className="label">{label}</div>
-            <div className="value">{value}</div>
-          </article>
-        ))}
-      </section>
+      {error ? null : (
+        <section className="grid">
+          {metrics.map(([label, value]) => (
+            <article className="card" key={label}>
+              <div className="label">{label}</div>
+              <div className="value">{value}</div>
+            </article>
+          ))}
+        </section>
+      )}
       {(error ?? jobsError) ? (
         <p className="notice" role="alert">
           {error ?? jobsError}
         </p>
       ) : null}
-      <h2>Queue</h2>
-      {jobs.length === 0 ? (
-        <p className="card">
-          No queued work. Schedules remain disabled until onboarding acceptance.
-        </p>
+      <h2>{run ? 'Selected run' : 'Queue and recent history'}</h2>
+      {run ? <Link href="/operations">All operations</Link> : null}
+      <FollowLive />
+      {jobsError ? (
+        <Link href="/operations">Reload queue</Link>
+      ) : jobs.length === 0 ? (
+        <p className="card">{run ? 'Run not found or unavailable.' : 'No jobs are available.'}</p>
       ) : (
         <section className="stack" aria-label="Queue">
-          <p>
-            {data.queued} queued job{data.queued === 1 ? '' : 's'} awaiting a worker lease.
-          </p>
           {orderOperationsQueue(jobs).map((job) => (
-            <article className="card" key={job.id}>
-              <div className="label">
-                {job.status} · priority {job.priority} · attempt {job.attempt_count}
-              </div>
-              <h3>{job.workflow_runs?.workflow_definitions?.code ?? job.job_type}</h3>
-              <p>
-                {job.workflow_runs?.trigger ?? 'unknown trigger'} · available{' '}
-                {new Date(job.available_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
-              </p>
-              {job.status === 'queued' ? (
-                <CancelRun
-                  runId={job.run_id}
-                  workflow={job.workflow_runs?.workflow_definitions?.code ?? job.job_type}
-                />
-              ) : null}
-            </article>
+            <RunDetail key={job.id} job={job} expanded={!!run} />
           ))}
         </section>
       )}

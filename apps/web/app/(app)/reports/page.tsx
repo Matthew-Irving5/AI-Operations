@@ -3,9 +3,12 @@ import { deliveryStateData, feedbackCategoriesData, reportsData } from '../../..
 import { reportSectionsWithCitations } from '../../../lib/report-citations';
 import { FeedbackForm } from './feedback-form';
 
-export default async function ReportsPage() {
+export default async function ReportsPage({
+  searchParams,
+}: { searchParams?: Promise<{ report?: string | string[] }> } = {}) {
+  const reportId = (await searchParams)?.report;
   const [{ data: reports, error }, { data: categories }, deliveries] = await Promise.all([
-    reportsData(),
+    reportsData(reportId),
     feedbackCategoriesData(),
     deliveryStateData(),
   ]);
@@ -13,6 +16,7 @@ export default async function ReportsPage() {
   return (
     <>
       <h1>Reports</h1>
+      {reportId ? <Link href="/reports">All reports</Link> : null}
       <p className="notice">
         Validated reports retain their correlation, prompt, model, evidence, and feedback context.
       </p>

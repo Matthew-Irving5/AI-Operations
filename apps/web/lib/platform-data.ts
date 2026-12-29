@@ -94,21 +94,70 @@ const callSchema = z.object({
   status: z.string(),
   created_at: z.string(),
 });
-const queueJobSchema = z.object({
-  id: z.string().uuid(),
-  run_id: z.string().uuid(),
+const timestamp = z.string().datetime({ offset: true });
+export const queueJobSchema = z.object({
+  id: z.uuid(),
+  run_id: z.uuid(),
   job_type: z.string(),
-  priority: z.number(),
-  attempt_count: z.number(),
-  status: z.string(),
-  available_at: z.string(),
-  workflow_runs: z
-    .object({
-      trigger: z.string(),
-      workflow_definitions: z.object({ code: z.string() }).nullable(),
-    })
-    .nullable(),
+  priority: z.number().int(),
+  attempt_count: z.number().int().nonnegative(),
+  maximum_attempts: z.number().int().positive(),
+  status: z.enum([
+    'queued',
+    'leased',
+    'awaiting_provider',
+    'dead_letter',
+    'succeeded',
+    'cancelled',
+  ]),
+  available_at: z.union([timestamp, z.literal('infinity')]),
+  lease_expires_at: timestamp.nullable(),
+  can_cancel: z.boolean(),
+  held: z.boolean(),
+  workflow_runs: z.object({
+    status: z.enum([
+      'queued',
+      'running',
+      'waiting_for_dependency',
+      'succeeded',
+      'failed',
+      'cancelled',
+    ]),
+    trigger: z.string(),
+    correlation_id: z.string().uuid(),
+    requested_at: timestamp,
+    started_at: timestamp.nullable(),
+    completed_at: timestamp.nullable(),
+    error_code: z.string().nullable(),
+    workflow_definitions: z.object({ code: z.string() }),
+    manager: z.string().nullable(),
+    objective: z.string(),
+    parent: z.string().uuid().nullable(),
+    conversation: z.string().uuid().nullable(),
+    reports: z.array(z.string().uuid()),
+    children: z.array(z.string().uuid()),
+    steps: z.array(
+      z.object({
+        sequence: z.number(),
+        code: z.string(),
+        status: z.string(),
+        attempts: z.number(),
+        started: timestamp.nullable(),
+        completed: timestamp.nullable(),
+      }),
+    ),
+    calls: z.array(
+      z.object({
+        model: z.string().nullable(),
+        currency: z.string().nullable(),
+        status: z.string(),
+        attempts: z.number(),
+        cost: z.string().nullable(),
+      }),
+    ),
+  }),
 });
+export type QueueJob = z.infer<typeof queueJobSchema>;
 const personalEventSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
@@ -288,11 +337,14 @@ function parsedRows<T>(value: unknown, schema: z.ZodType<T[]>): PageData<T[]> {
     : { data: [], error: 'The platform returned an invalid response.' };
 }
 
-export async function reportsData(): Promise<PageData<z.infer<typeof reportSchema>[]>> {
+export async function reportsData(
+  reportId?: string | string[],
+): Promise<PageData<z.infer<typeof reportSchema>[]>> {
+  if (reportId !== undefined && !z.uuid().safeParse(reportId).success)
+    return { data: [], error: 'Choose a valid report ID.' };
   const client = await createSupabaseServerClient();
-  const { data, error } = await client
-    .from('reports')
-    .select('id,title,report_type,summary,status,created_at')
+  const query = client.from('reports').select('id,title,report_type,summary,status,created_at');
+  const { data, error } = await (reportId ? query.eq('id', reportId) : query)
     .order('created_at', { ascending: false })
     .limit(50);
   return error
@@ -478,21 +530,24 @@ export async function operationsData(): Promise<
   };
 }
 
-export async function queueJobsData(): Promise<PageData<z.infer<typeof queueJobSchema>[]>> {
+export async function queueJobsData(runId?: string | string[]): Promise<PageData<QueueJob[]>> {
+  if (runId !== undefined && !z.uuid().safeParse(runId).success)
+    return { data: [], error: 'Choose a valid run ID.' };
   const client = await createSupabaseServerClient();
-  const { data, error } = await client
-    .from('job_queue')
-    .select(
-      'id,run_id,job_type,priority,attempt_count,status,available_at,workflow_runs(trigger,workflow_definitions(code))',
-    )
-    .in('status', ['queued', 'leased', 'dead_letter'])
-    .order('available_at')
-    .limit(50);
-  return error
-    ? { data: [], error: 'Queue items could not be loaded.' }
-    : parsedRows(data, z.array(queueJobSchema));
+  const { data, error } = await client.rpc(
+    'owned_operations_queue',
+    runId ? { p_run_id: runId } : {},
+  );
+  if (error)
+    return {
+      data: [],
+      error:
+        error.code === '42501'
+          ? 'Verify your identity to view operations.'
+          : 'Queue items could not be loaded.',
+    };
+  return parsedRows(data, z.array(queueJobSchema));
 }
-
 export async function personalOperationsData(): Promise<
   Readonly<{
     events: PageData<z.infer<typeof personalEventSchema>[]>;
