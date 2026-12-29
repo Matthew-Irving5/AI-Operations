@@ -18,6 +18,7 @@ const chat = {
   status: "open",
   subject: "Example",
   current_manager_code: "personal",
+  originating_channel: "web_chat",
   last_message_at: null,
   execution_state_summary: {
     state: null,
@@ -173,6 +174,7 @@ Deno.test("null last-message cursors continue by ID and retain owner scope", asy
   })).json();
   assert.deepEqual(page.nextCursor, { at: null, id: id(401) });
   assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].originating_channel, "web_chat");
 });
 
 Deno.test("invalid filters and an inaccessible conversation never fetch messages", async () => {

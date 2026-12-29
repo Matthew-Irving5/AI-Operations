@@ -4,6 +4,7 @@ import { commandProviders, navigationDestinations, navigationGroups } from './na
 const existingRoutes = [
   '/overview',
   '/personal',
+  '/conversations',
   '/health',
   '/finance',
   '/career',
@@ -24,7 +25,7 @@ const existingRoutes = [
 ];
 
 describe('application shell navigation', () => {
-  it('groups all 19 established destinations without changing their paths', () => {
+  it('groups all 20 established destinations without changing their paths', () => {
     expect(navigationGroups.map((group) => group.label)).toEqual([
       'Everyday',
       'Managers',
@@ -34,7 +35,7 @@ describe('application shell navigation', () => {
     expect(navigationDestinations.map((destination) => destination.href).sort()).toEqual(
       [...existingRoutes].sort(),
     );
-    expect(new Set(navigationDestinations.map((destination) => destination.href)).size).toBe(19);
+    expect(new Set(navigationDestinations.map((destination) => destination.href)).size).toBe(20);
   });
 
   it('provides every current route and a common navigation command to the palette', () => {
