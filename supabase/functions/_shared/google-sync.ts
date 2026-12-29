@@ -109,11 +109,14 @@ type CalendarPage = {
   nextPageToken?: string;
   nextSyncToken?: string;
 };
+type EnvironmentReader = (name: string) => string | undefined;
+
 type SyncOptions = {
   database: SupabaseClient;
   connectionId: string;
   fetchImpl?: typeof fetch;
   now?: () => Date;
+  readEnv?: EnvironmentReader;
 };
 
 export type GoogleSourceDiscovery = {
@@ -210,8 +213,12 @@ export class GoogleSyncError extends Error {
   }
 }
 
-const environment = (preferred: string, compatibility: string) =>
-  Deno.env.get(preferred) ?? Deno.env.get(compatibility);
+const readEnvironment: EnvironmentReader = (name) => Deno.env.get(name);
+const environment = (
+  preferred: string,
+  compatibility: string,
+  readEnv: EnvironmentReader,
+) => readEnv(preferred) ?? readEnv(compatibility);
 
 function base64Decode(value: string): ArrayBuffer {
   const bytes = Uint8Array.from(
@@ -224,8 +231,11 @@ function base64Decode(value: string): ArrayBuffer {
   );
 }
 
-async function decryptRefreshToken(payload: string): Promise<string> {
-  const raw = Deno.env.get("APP_TOKEN_ENCRYPTION_KEY");
+async function decryptRefreshToken(
+  payload: string,
+  readEnv = readEnvironment,
+): Promise<string> {
+  const raw = readEnv("APP_TOKEN_ENCRYPTION_KEY");
   const [noncePart, ciphertextPart] = payload.split(".");
   if (!raw || !noncePart || !ciphertextPart) {
     throw new GoogleSyncError("credential_decryption_failed");
@@ -253,14 +263,20 @@ async function decryptRefreshToken(payload: string): Promise<string> {
   }
 }
 
-async function getAccessToken(refreshToken: string, fetchImpl: typeof fetch) {
+async function getAccessToken(
+  refreshToken: string,
+  fetchImpl: typeof fetch,
+  readEnv = readEnvironment,
+) {
   const clientId = environment(
     "GOOGLE_OAUTH_CLIENT_ID",
     "GOOGLE_CLOUD_CLIENT_ID",
+    readEnv,
   );
   const clientSecret = environment(
     "GOOGLE_OAUTH_CLIENT_SECRET",
     "GOOGLE_CLOUD_CLIENT_SECRET",
+    readEnv,
   );
   if (!clientId || !clientSecret) {
     throw new GoogleSyncError("google_oauth_not_configured");
@@ -639,6 +655,7 @@ export async function syncGoogleConnection({
   connectionId,
   fetchImpl = fetch,
   now = () => new Date(),
+  readEnv = readEnvironment,
 }: SyncOptions): Promise<GoogleSyncResult> {
   const currentTime = now();
   const connectionResult = await database.from("connections").select(
@@ -669,8 +686,12 @@ export async function syncGoogleConnection({
   let accessToken: string;
   try {
     accessToken = await getAccessToken(
-      await decryptRefreshToken(credentialResult.data.encrypted_refresh_token),
+      await decryptRefreshToken(
+        credentialResult.data.encrypted_refresh_token,
+        readEnv,
+      ),
       fetchImpl,
+      readEnv,
     );
   } catch (error) {
     const reason = error instanceof GoogleSyncError
@@ -1169,6 +1190,7 @@ export async function revokeGoogleConnection(
   connectionId: string,
   userId: string,
   fetchImpl: typeof fetch = fetch,
+  readEnv = readEnvironment,
 ): Promise<GoogleRevokeResult> {
   const connection = await database.from("connections").select(
     "id,user_id,provider,account_role",
@@ -1190,6 +1212,7 @@ export async function revokeGoogleConnection(
     try {
       const refreshToken = await decryptRefreshToken(
         credential.data.encrypted_refresh_token,
+        readEnv,
       );
       const response = await fetchImpl("https://oauth2.googleapis.com/revoke", {
         method: "POST",

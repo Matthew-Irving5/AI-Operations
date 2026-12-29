@@ -4,16 +4,14 @@ import { scopesForGoogleRole } from "./google-account-config.ts";
 import { syncGoogleConnection } from "./google-sync.ts";
 
 Deno.test("Calendar sync reads events only for selected calendars and never other Google products", async () => {
-  const names = [
-    "APP_TOKEN_ENCRYPTION_KEY",
-    "GOOGLE_OAUTH_CLIENT_ID",
-    "GOOGLE_OAUTH_CLIENT_SECRET",
-  ];
   const bytes = new Uint8Array(32);
-  Deno.env.set(names[0], btoa(String.fromCharCode(...bytes)));
-  Deno.env.set(names[1], "fixture-client");
-  Deno.env.set(names[2], "fixture-secret");
-  try {
+  const values: Record<string, string> = {
+    APP_TOKEN_ENCRYPTION_KEY: btoa(String.fromCharCode(...bytes)),
+    GOOGLE_OAUTH_CLIENT_ID: "fixture-client",
+    GOOGLE_OAUTH_CLIENT_SECRET: "fixture-secret",
+  };
+  const readEnv = (name: string) => values[name];
+  {
     const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, [
       "encrypt",
     ]);
@@ -65,6 +63,7 @@ Deno.test("Calendar sync reads events only for selected calendars and never othe
       const calls: string[] = [];
       await syncGoogleConnection({
         database: db,
+        readEnv,
         connectionId: "22222222-2222-4222-8222-000000000002",
         fetchImpl: (input) => {
           const url = new URL(String(input));
@@ -97,7 +96,5 @@ Deno.test("Calendar sync reads events only for selected calendars and never othe
           : []),
       ]);
     }
-  } finally {
-    for (const name of names) Deno.env.delete(name);
   }
 });
