@@ -5,10 +5,15 @@ import { useState } from 'react';
 export function ApprovalDecisionForm({
   approvalId,
   title,
-}: Readonly<{ approvalId: string; title: string }>) {
+  previewOnly = false,
+}: Readonly<{ approvalId: string; title: string; previewOnly?: boolean }>) {
   const [note, setNote] = useState('');
   const [status, setStatus] = useState('');
   async function decide(decision: 'approved' | 'rejected') {
+    if (previewOnly) {
+      setStatus('Preview only. No decision was submitted.');
+      return;
+    }
     setStatus('Submitting decision…');
     const response = await fetch('/api/approvals/decide', {
       method: 'POST',
