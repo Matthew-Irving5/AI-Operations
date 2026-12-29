@@ -15,6 +15,7 @@ insert into rpc_security_expected values
   ('public.enforce_training_session_outcome()', false, false, false),
   ('public.prevent_model_pricing_version_mutation()', false, false, false),
   ('public.is_allowed_aal2()', false, true, false),
+  ('public.owned_feedback_evaluations(uuid[])', false, true, false),
   ('public.owned_operations_queue(uuid)', false, true, false),
   ('public.owned_delivery_state()', false, true, false),
   ('public.current_recurring_cap()', false, true, false),

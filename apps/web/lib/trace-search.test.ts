@@ -43,4 +43,40 @@ describe('trace correlation search', () => {
     expect(mocks.eq).not.toHaveBeenCalled();
     expect(mocks.limit).toHaveBeenCalledExactlyOnceWith(100);
   });
+
+  it('combines filters before limiting and includes the entire final minute', async () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const query = {
+      eq: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      lt: vi.fn().mockReturnThis(),
+      order: mocks.order,
+    };
+    mocks.select.mockReturnValue(query);
+    await tracesData(id, {
+      run: id,
+      severity: 'warning',
+      from: '2026-12-29T13:00',
+      to: '2026-12-29T13:59',
+    });
+    expect(query.eq.mock.calls).toEqual([
+      ['correlation_id', id],
+      ['run_id', id],
+      ['severity', 'warning'],
+    ]);
+    expect(query.gte).toHaveBeenCalledWith('created_at', '2026-12-29T13:00:00Z');
+    expect(query.lt).toHaveBeenCalledWith('created_at', '2026-12-29T14:00:00.000Z');
+  });
+  it('rejects ambiguous and invalid filters before querying', async () => {
+    for (const filters of [
+      { run: 'invalid' },
+      { severity: ['error', 'info'] },
+      { severity: 'bad' },
+      { from: '2026-02-30T12:00' },
+      { from: '2026-01-01T02:00', to: '2026-01-01T01:00' },
+    ]) {
+      expect((await tracesData(undefined, filters)).error).toBeTruthy();
+    }
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
 });

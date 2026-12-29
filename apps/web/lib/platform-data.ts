@@ -8,6 +8,7 @@ import {
 } from './supabase-server';
 
 const reportSchema = z.object({
+  run_id: z.string().uuid().nullish(),
   id: z.string().uuid(),
   title: z.string(),
   report_type: z.string(),
@@ -22,6 +23,43 @@ const approvalSchema = z.object({
   expires_at: z.string(),
   actions: z.object({ title: z.string(), risk_class: z.string() }).nullable(),
 });
+const detailFields = z.object({
+  feedback_id: z.string().uuid().optional(),
+  report_id: z.string().uuid().optional(),
+  action_id: z.string().uuid().optional(),
+  job_id: z.string().uuid().optional(),
+  positive: z.boolean().optional(),
+  attempt: z.number().int().nonnegative().optional(),
+  duration_ms: z.number().nonnegative().optional(),
+  categories: z
+    .array(z.string().regex(/^[a-z0-9_-]{1,64}$/i))
+    .max(32)
+    .optional(),
+});
+
+export function safeTraceDetails(value: unknown) {
+  const result = detailFields.safeParse(value);
+  return result.success && Object.keys(result.data).length
+    ? JSON.stringify(result.data, null, 2)
+    : undefined;
+}
+
+const utcMinute = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+  .refine((value) => {
+    const date = new Date(value + ':00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 16) === value;
+  });
+const traceFilters = z
+  .object({
+    run: z.union([z.literal(''), z.string().uuid()]).optional(),
+    severity: z.enum(['', 'debug', 'info', 'warning', 'error']).optional(),
+    from: z.union([z.literal(''), utcMinute]).optional(),
+    to: z.union([z.literal(''), utcMinute]).optional(),
+  })
+  .refine(({ from, to }) => !from || !to || from <= to);
+
 const traceSchema = z
   .object({
     id: z.string().uuid(),
@@ -34,6 +72,7 @@ const traceSchema = z
     build_version: z.string().nullable(),
     occurred_at: z.string().datetime({ offset: true }).nullable(),
     outcome: z.enum(['started', 'succeeded', 'failed', 'waiting', 'skipped']).nullable(),
+    redacted_payload: z.unknown().optional().transform(safeTraceDetails),
     archive_reference: z
       .object({
         objectKey: z.string().min(1),
@@ -52,6 +91,7 @@ const traceSchema = z
     hasArchivedPayload: archive_reference !== null,
   }));
 const feedbackSchema = z.object({
+  report_id: z.string().uuid().nullish(),
   id: z.string().uuid(),
   positive: z.boolean(),
   categories: z.array(z.string()),
@@ -61,7 +101,12 @@ const feedbackSchema = z.object({
     .object({
       title: z.string(),
       report_type: z.string(),
-      workflow_runs: z.object({ correlation_id: z.string().uuid() }).nullable(),
+      workflow_runs: z
+        .object({
+          correlation_id: z.string().uuid(),
+          workflow_definitions: z.object({ code: z.string() }).nullish(),
+        })
+        .nullable(),
     })
     .nullable(),
 });
@@ -343,7 +388,9 @@ export async function reportsData(
   if (reportId !== undefined && !z.uuid().safeParse(reportId).success)
     return { data: [], error: 'Choose a valid report ID.' };
   const client = await createSupabaseServerClient();
-  const query = client.from('reports').select('id,title,report_type,summary,status,created_at');
+  const query = client
+    .from('reports')
+    .select('id,run_id,title,report_type,summary,status,created_at');
   const { data, error } = await (reportId ? query.eq('id', reportId) : query)
     .order('created_at', { ascending: false })
     .limit(50);
@@ -382,6 +429,7 @@ export async function approvalsData(): Promise<PageData<z.infer<typeof approvalS
 
 export async function tracesData(
   correlationId?: string | string[],
+  filters: Record<string, string | string[] | undefined> = {},
 ): Promise<PageData<z.infer<typeof traceSchema>[]>> {
   const filter =
     correlationId === undefined || correlationId === ''
@@ -390,26 +438,47 @@ export async function tracesData(
   if (filter && !filter.success) {
     return { data: [], error: 'Enter a valid correlation ID.' };
   }
+  const parsed = traceFilters.safeParse(filters);
+  if (!parsed.success) return { data: [], error: 'Check the run ID, severity and UTC time range.' };
+  const { run, severity, from, to } = parsed.data;
   const client = await createSupabaseServerClient();
   let query = client
     .from('trace_events')
     .select(
-      'id,correlation_id,run_id,step_id,ai_call_id,parent_event_id,environment,build_version,occurred_at,outcome,archive_reference,event_type,severity,created_at',
+      'id,correlation_id,run_id,step_id,ai_call_id,parent_event_id,environment,build_version,occurred_at,outcome,redacted_payload,archive_reference,event_type,severity,created_at',
     );
   if (filter?.success) query = query.eq('correlation_id', filter.data);
+  if (run) query = query.eq('run_id', run);
+  if (severity) query = query.eq('severity', severity);
+  if (from) query = query.gte('created_at', from + ':00Z');
+  if (to) query = query.lt('created_at', new Date(Date.parse(to + ':00Z') + 60000).toISOString());
   const { data, error } = await query.order('created_at', { ascending: false }).limit(100);
   return error
     ? { data: [], error: 'Traces could not be loaded.' }
     : parsedRows(data, z.array(traceSchema));
 }
 
-export async function feedbackData(): Promise<PageData<z.infer<typeof feedbackSchema>[]>> {
+export async function feedbackEvaluations(ids: string[]) {
+  if (!ids.length) return { data: [], error: null };
   const client = await createSupabaseServerClient();
-  const { data, error } = await client
+  const { data, error } = await client.rpc('owned_feedback_evaluations', { p_feedback_ids: ids });
+  return error
+    ? { data: [], error: 'Evaluation results could not be loaded.' }
+    : parsedRows(data, z.array(z.object({ feedback_id: z.string().uuid(), passed: z.boolean() })));
+}
+
+export async function feedbackData(
+  reportId?: string | string[],
+): Promise<PageData<z.infer<typeof feedbackSchema>[]>> {
+  const client = await createSupabaseServerClient();
+  if (reportId !== undefined && !z.uuid().safeParse(reportId).success)
+    return { data: [], error: 'Choose a valid report ID.' };
+  const query = client
     .from('feedback')
     .select(
-      'id,positive,categories,status,created_at,reports(title,report_type,workflow_runs(correlation_id))',
-    )
+      'id,report_id,positive,categories,status,created_at,reports(title,report_type,workflow_runs(correlation_id,workflow_definitions(code)))',
+    );
+  const { data, error } = await (reportId ? query.eq('report_id', reportId) : query)
     .order('created_at', { ascending: false })
     .limit(50);
   return error

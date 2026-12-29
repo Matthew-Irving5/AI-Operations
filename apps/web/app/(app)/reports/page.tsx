@@ -38,6 +38,15 @@ export default async function ReportsPage({
                 {new Date(report.created_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}
               </div>
               <h2>{report.title}</h2>
+              <p>
+                <a href={'/feedback-quality?report=' + report.id}>View feedback</a>
+                {report.run_id ? (
+                  <>
+                    {' '}
+                    � <a href={'/ai-traces-audit?run=' + report.run_id}>View run trace</a>
+                  </>
+                ) : null}
+              </p>
               <p>{report.summary}</p>
               {sections.data
                 .filter((section) => section.report_id === report.id)
