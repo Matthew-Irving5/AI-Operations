@@ -27,21 +27,32 @@ export function CostChart({ points }: Readonly<{ points: Point[] }>) {
     let disposed = false;
     const element = container.current;
     const resize = new ResizeObserver(() => chart?.resize());
+    const applyTheme = () => {
+      const styles = getComputedStyle(element);
+      const text = styles.getPropertyValue('--text-primary').trim();
+      const muted = styles.getPropertyValue('--text-secondary').trim();
+      chart?.setOption({
+        legend: { textStyle: { color: text } },
+        xAxis: { axisLabel: { color: muted } },
+        yAxis: { axisLabel: { color: muted } },
+      });
+    };
+    const theme = new MutationObserver(applyTheme);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     resize.observe(element);
     void import('echarts').then((echarts) => {
       if (disposed) return;
       chart = echarts.init(element);
       chart.setOption({
         tooltip: { trigger: 'axis' },
-        legend: { data: ['Actual', 'Estimated'], textStyle: { color: '#eef5ff' } },
+        legend: { data: ['Actual', 'Estimated'] },
         xAxis: {
           type: 'category',
           data: visible.map((point) =>
             new Date(point.createdAt).toLocaleDateString('en-GB', { timeZone: 'Europe/London' }),
           ),
-          axisLabel: { color: '#9fb0c8' },
         },
-        yAxis: { type: 'value', axisLabel: { color: '#9fb0c8', formatter: '$ {value}' } },
+        yAxis: { type: 'value', axisLabel: { formatter: '$ {value}' } },
         series: [
           actualCostSeries(visible),
           {
@@ -52,15 +63,17 @@ export function CostChart({ points }: Readonly<{ points: Point[] }>) {
           },
         ],
       });
+      applyTheme();
     });
     return () => {
       disposed = true;
       resize.disconnect();
+      theme.disconnect();
       chart?.dispose();
     };
   }, [visible]);
   return (
-    <section className="card">
+    <section className="card stack">
       <div className="periods" role="group" aria-label="Spend chart period">
         {periods.map(([value, label]) => (
           <button

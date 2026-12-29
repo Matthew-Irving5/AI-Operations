@@ -436,6 +436,42 @@ button:not([data-ui]):disabled {
   display: grid;
   gap: 12px;
 }
+.spend-forecasting {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.spend-forecasting :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.spend-forecasting .spend-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.spend-forecasting .card {
+  min-width: 0;
+}
+.spend-forecasting .value,
+.spend-forecasting .periods {
+  margin: 0;
+}
+.spend-cost-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.spend-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.spend-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.spend-table :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 12px;
+  text-align: start;
+  vertical-align: top;
+}
 .launch-scan-section,
 .scan-history-section {
   margin-top: 24px;

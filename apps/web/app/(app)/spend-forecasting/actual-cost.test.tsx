@@ -48,7 +48,8 @@ it('shows unreconciled actual costs distinctly from a genuine zero', async () =>
   const html = renderToStaticMarkup(await SpendForecastingPage());
   expect(html).toContain('Actual: Not reconciled');
   expect(html).toContain('Actual: $0.00');
-  expect(html).toContain('estimated $0.25');
+  expect(html).toContain('Estimated: $0.25');
   expect(html).toContain('Actual: $0.000001');
-  expect(html).toContain('estimated $0.000002');
+  expect(html).toContain('Estimated: $0.000002');
+  expect(html).toContain('class="spend-cost-values"');
 });
