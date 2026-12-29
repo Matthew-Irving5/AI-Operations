@@ -25,7 +25,9 @@ export function validateAttachment(
   }
   const { filename } = input;
   if (
-    !filename || filename.length > 512 || filename !== filename.trim() ||
+    !filename ||
+    filename.length > 512 ||
+    filename !== filename.trim() ||
     [...filename].some((c) => {
       const point = c.codePointAt(0) ?? 0;
       return point < 32 || point === 127 || c === '/' || c === '\\';

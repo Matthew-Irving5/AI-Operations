@@ -1,4 +1,3 @@
-
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { managerEvalFixtures } from './manager-eval-fixtures';
@@ -7,9 +6,13 @@ it('links each manager golden fixture to a real specification rule and evidence 
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
   const matrix = read('../../../docs/testing/manager-capability-matrix.md');
   const spec = read('../../../AI_OPERATIONS_AGENT_SPEC.md');
-  const rows = matrix.split(/\r?\n/).filter((line) =>
-    /^\| (finance|career|personal|health|systems|digital_estate|travel|procurement) \|/.test(line),
-  );
+  const rows = matrix
+    .split(/\r?\n/)
+    .filter((line) =>
+      /^\| (finance|career|personal|health|systems|digital_estate|travel|procurement) +\|/.test(
+        line,
+      ),
+    );
   expect(rows).toHaveLength(managerEvalFixtures.length);
   const managers = new Set<string>();
   for (const row of rows) {

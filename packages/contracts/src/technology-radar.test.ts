@@ -81,8 +81,9 @@ describe('technology radar material comparison', () => {
       maturity: 'preview',
       overlap: 'existing',
     });
-    expect(await technologyRadarFingerprint(fixture))
-      .toBe('4d8f2c7504fb3cfaa2196caaab600d7fc97b1487719d21f9061032c3a16a2777');
+    expect(await technologyRadarFingerprint(fixture)).toBe(
+      '4d8f2c7504fb3cfaa2196caaab600d7fc97b1487719d21f9061032c3a16a2777',
+    );
   });
 
   it('identifies a new observation with a stable SHA-256 fingerprint', async () => {
@@ -121,9 +122,12 @@ describe('technology radar material comparison', () => {
   });
 
   it('rejects unsupported verification and surfaces uncertainty changes', async () => {
-    await expect(compareTechnologyRadarObservations(parsed, {
-      ...parsed, evidence: null,
-    })).rejects.toThrow();
+    await expect(
+      compareTechnologyRadarObservations(parsed, {
+        ...parsed,
+        evidence: null,
+      }),
+    ).rejects.toThrow();
     const uncertain = schema.parse({ ...parsed, evidence: null, status: 'uncertain' });
     const result = await compareTechnologyRadarObservations(parsed, uncertain);
     expect(result.changedFields).toEqual(['status']);

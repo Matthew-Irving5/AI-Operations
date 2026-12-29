@@ -1537,11 +1537,16 @@ test('production promotion validates exact successful integrated-main staging ev
   assert.match(staging, /expected_main_sha:/);
   assert.match(staging, /Recheck exact integrated-main before staging mutation/);
   assert.match(workflow, /run\.get\('event'\) != 'workflow_dispatch'/);
-  assert.match(staging, /if: github\.event_name == 'workflow_dispatch' && inputs\.mode == 'integrated-main' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(
+    staging,
+    /if: github\.event_name == 'workflow_dispatch' && inputs\.mode == 'integrated-main' && github\.ref == 'refs\/heads\/main'/,
+  );
   assert.match(staging, /stagingRunAttempt: Number\(process\.env\.STAGING_RUN_ATTEMPT\)/);
   assert.match(staging, /migrations: 'passed', edgeFunctions: 'passed', sourceDrift: 'passed'/);
   const promotionGate = workflow.indexOf('Validate exact integrated-main promotion evidence');
-  const freshnessGate = workflow.indexOf('Revalidate current main before first production mutation');
+  const freshnessGate = workflow.indexOf(
+    'Revalidate current main before first production mutation',
+  );
   assert.ok(promotionGate > 0 && freshnessGate > promotionGate);
   for (const mutation of [
     'name: Deploy Worker',

@@ -46,10 +46,13 @@ export const technologyRadarRecordInputSchema = z
     requestId: z.string().uuid(),
     observation: technologyRadarObservationSchema,
   })
-  .refine(({ userId, observation }) => !observation.evidence || observation.evidence.userId === userId, {
-    path: ['observation', 'evidence'],
-    message: 'Radar evidence must belong to the observation owner',
-  });
+  .refine(
+    ({ userId, observation }) => !observation.evidence || observation.evidence.userId === userId,
+    {
+      path: ['observation', 'evidence'],
+      message: 'Radar evidence must belong to the observation owner',
+    },
+  );
 export const technologyRadarRecordResultSchema = z.strictObject({
   id: z.string().uuid(),
   kind: z.enum(['new', 'changed', 'unchanged']),
@@ -66,7 +69,9 @@ function materialValues(observation: TechnologyRadarObservation) {
 }
 
 // Retrieval metadata and explanatory rationale do not change the assessed capability.
-export async function technologyRadarFingerprint(input: TechnologyRadarObservation): Promise<string> {
+export async function technologyRadarFingerprint(
+  input: TechnologyRadarObservation,
+): Promise<string> {
   const observation = technologyRadarObservationSchema.parse(input);
   const bytes = new TextEncoder().encode(JSON.stringify(materialValues(observation)));
   const digest = await crypto.subtle.digest('SHA-256', bytes);

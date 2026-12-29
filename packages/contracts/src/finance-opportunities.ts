@@ -9,7 +9,9 @@ const openingSchema = z.strictObject({
 
 /** Evaluate the two-opening limit over (six calendar months ago, asOf]. */
 export function evaluateAccountOpeningWindow(
-  history: unknown, asOf: string, historyComplete: boolean,
+  history: unknown,
+  asOf: string,
+  historyComplete: boolean,
 ) {
   const events = z.array(openingSchema).parse(history);
   const end = z.iso.date().parse(asOf);
@@ -29,12 +31,22 @@ export function evaluateAccountOpeningWindow(
     if (ids.has(event.id)) throw new Error('duplicate_account_opening');
     ids.add(event.id);
   }
-  const relevant = events.filter((event) => event.date > start && event.date <= end && event.kind !== 'donor_switch');
+  const relevant = events.filter(
+    (event) => event.date > start && event.date <= end && event.kind !== 'donor_switch',
+  );
   const verified = relevant.filter((event) => event.verification === 'user_verified');
-  const uncertain = !historyComplete || relevant.some((event) => event.verification === 'unverified');
+  const uncertain =
+    !historyComplete || relevant.some((event) => event.verification === 'unverified');
   return Object.freeze({
-    windowStartExclusive: start, windowEndInclusive: end, verifiedCount: verified.length,
-    state: verified.length >= 2 ? 'limit_reached' as const : uncertain ? 'unknown' as const : 'within_limit' as const,
+    windowStartExclusive: start,
+    windowEndInclusive: end,
+    verifiedCount: verified.length,
+    state:
+      verified.length >= 2
+        ? ('limit_reached' as const)
+        : uncertain
+          ? ('unknown' as const)
+          : ('within_limit' as const),
     evidenceIds: Object.freeze(verified.map((event) => event.id).sort()),
   });
 }

@@ -15,8 +15,10 @@ export function attachmentObjectKey(identity: AttachmentObjectIdentity): string 
   const date = new Date(capturedAt);
   if (
     !['local', 'staging', 'production'].includes(environment) ||
-    !uuid.test(userId) || !uuid.test(sourceObjectId) ||
-    !/^[0-9a-f]{64}$/.test(sha256) || !Number.isFinite(date.getTime())
+    !uuid.test(userId) ||
+    !uuid.test(sourceObjectId) ||
+    !/^[0-9a-f]{64}$/.test(sha256) ||
+    !Number.isFinite(date.getTime())
   ) {
     throw new Error('invalid_attachment_object_identity');
   }
@@ -24,7 +26,12 @@ export function attachmentObjectKey(identity: AttachmentObjectIdentity): string 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('invalid_attachment_object_identity');
   const prefix = environment === 'production' ? 'prod' : environment;
   return [
-    prefix, userId.toLowerCase(), 'conversations', ...day.split('-'),
-    'attachment', sha256.slice(0, 2), sourceObjectId.toLowerCase() + '-attachment-' + sha256,
+    prefix,
+    userId.toLowerCase(),
+    'conversations',
+    ...day.split('-'),
+    'attachment',
+    sha256.slice(0, 2),
+    sourceObjectId.toLowerCase() + '-attachment-' + sha256,
   ].join('/');
 }

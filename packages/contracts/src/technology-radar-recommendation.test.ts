@@ -58,20 +58,25 @@ describe('technology radar recommendation boundary', () => {
   });
 
   it('keeps unconfirmed claims on watch even when a sandbox is requested', () => {
-    expect(assess({
-      mode: 'isolated_sandbox_plan',
-      observation: { ...observation, status: 'uncertain', evidence: null },
-      plan,
-    })).toEqual({ kind: 'watch', reason: 'evidence_unconfirmed' });
-    expect(() => assess({
-      mode: 'recommendation',
-      observation: { ...observation, evidence: null },
-    })).toThrow();
+    expect(
+      assess({
+        mode: 'isolated_sandbox_plan',
+        observation: { ...observation, status: 'uncertain', evidence: null },
+        plan,
+      }),
+    ).toEqual({ kind: 'watch', reason: 'evidence_unconfirmed' });
+    expect(() =>
+      assess({
+        mode: 'recommendation',
+        observation: { ...observation, evidence: null },
+      }),
+    ).toThrow();
   });
 
   it('requires disposable, bounded isolation for a plan', () => {
     expect(assess({ mode: 'isolated_sandbox_plan', observation, plan })).toEqual({
-      kind: 'sandbox_plan', plan,
+      kind: 'sandbox_plan',
+      plan,
     });
     for (const change of [
       { productionCredentials: true },
@@ -83,8 +88,9 @@ describe('technology radar recommendation boundary', () => {
       { destroyAfterRun: false },
       { command: 'untrusted' },
     ]) {
-      expect(() => assess({ mode: 'isolated_sandbox_plan', observation, plan: { ...plan, ...change } }))
-        .toThrow();
+      expect(() =>
+        assess({ mode: 'isolated_sandbox_plan', observation, plan: { ...plan, ...change } }),
+      ).toThrow();
     }
   });
 });

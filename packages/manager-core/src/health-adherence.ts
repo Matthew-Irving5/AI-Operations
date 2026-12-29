@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
-  appendTrainingSessionOutcome, trainingPlanVersionSchema,
+  appendTrainingSessionOutcome,
+  trainingPlanVersionSchema,
   type TrainingSessionOutcome,
 } from '@ai-operations/contracts';
 
@@ -32,17 +33,28 @@ export function normalizeTrainingObservation(input: unknown) {
     ...parsed,
     observedAt: new Date(parsed.observedAt).toISOString(),
     value: parsed.value * factor,
-    unit: parsed.metric === 'workout_duration' ? 'minutes'
-      : parsed.metric === 'running_distance' ? 'km' : 'training_load',
+    unit:
+      parsed.metric === 'workout_duration'
+        ? 'minutes'
+        : parsed.metric === 'running_distance'
+          ? 'km'
+          : 'training_load',
   });
 }
 
 /** Count due sessions against the latest validated revision of each outcome. */
-export function calculateTrainingAdherence(planInput: unknown, outcomeInputs: readonly unknown[], asOf: string) {
+export function calculateTrainingAdherence(
+  planInput: unknown,
+  outcomeInputs: readonly unknown[],
+  asOf: string,
+) {
   const plan = trainingPlanVersionSchema.parse(planInput);
   const instant = z.string().datetime({ offset: true }).parse(asOf);
   const localDate = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: plan.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: plan.timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
   }).format(new Date(instant));
   const histories = new Map<string, readonly TrainingSessionOutcome[]>();
   for (const input of outcomeInputs) {
@@ -55,12 +67,17 @@ export function calculateTrainingAdherence(planInput: unknown, outcomeInputs: re
   for (const session of plan.sessions) {
     if (session.scheduledOn > localDate) continue;
     counts.planned++;
-    const latest = histories.get(session.id)?.filter((entry) => Date.parse(entry.recordedAt) <= Date.parse(instant)).at(-1);
+    const latest = histories
+      .get(session.id)
+      ?.filter((entry) => Date.parse(entry.recordedAt) <= Date.parse(instant))
+      .at(-1);
     counts[latest?.status ?? 'unknown']++;
     if (latest) evidenceIds.push(latest.id);
   }
   return Object.freeze({
-    planVersionId: plan.id, asOf: instant, ...counts,
+    planVersionId: plan.id,
+    asOf: instant,
+    ...counts,
     completionRate: counts.planned ? counts.completed / counts.planned : null,
     evidenceIds: Object.freeze(evidenceIds.sort()),
   });
@@ -68,28 +85,44 @@ export function calculateTrainingAdherence(planInput: unknown, outcomeInputs: re
 
 /** Evaluate one source against an explicit age policy without inferring health changes. */
 export function evaluateTrainingSourceFreshness(
-  source: string, inputs: readonly unknown[], asOf: string, maxAgeMinutes: number,
+  source: string,
+  inputs: readonly unknown[],
+  asOf: string,
+  maxAgeMinutes: number,
 ) {
   const name = z.string().trim().min(1).parse(source);
   const instant = z.string().datetime({ offset: true }).parse(asOf);
   const limit = z.number().finite().positive().parse(maxAgeMinutes) * 60_000;
   const now = Date.parse(instant);
-  const observations = inputs.map(normalizeTrainingObservation)
+  const observations = inputs
+    .map(normalizeTrainingObservation)
     .filter((entry) => entry.source === name && Date.parse(entry.observedAt) <= now)
-    .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt) || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt) || a.id.localeCompare(b.id),
+    );
   const latest = observations[0];
-  if (!latest) return Object.freeze({ source: name, state: 'unavailable' as const, lastObservedAt: null, evidenceId: null });
+  if (!latest)
+    return Object.freeze({
+      source: name,
+      state: 'unavailable' as const,
+      lastObservedAt: null,
+      evidenceId: null,
+    });
   const age = now - Date.parse(latest.observedAt);
   return Object.freeze({
-    source: name, state: age <= limit ? 'fresh' as const : 'stale' as const,
-    lastObservedAt: latest.observedAt, evidenceId: latest.id,
+    source: name,
+    state: age <= limit ? ('fresh' as const) : ('stale' as const),
+    lastObservedAt: latest.observedAt,
+    evidenceId: latest.id,
   });
 }
 
 /** Compare adjacent seven-day windows for one source and one measurement. */
 export function calculateWeeklyTrainingTrend(
-  source: string, metric: 'training_load' | 'running_distance' | 'workout_duration',
-  inputs: readonly unknown[], asOf: string,
+  source: string,
+  metric: 'training_load' | 'running_distance' | 'workout_duration',
+  inputs: readonly unknown[],
+  asOf: string,
 ) {
   const name = z.string().trim().min(1).parse(source);
   const end = Date.parse(z.string().datetime({ offset: true }).parse(asOf));
@@ -114,12 +147,17 @@ export function calculateWeeklyTrainingTrend(
       previousIds.push(entry.id);
     }
   }
-  if (!Number.isFinite(current) || !Number.isFinite(previous)) throw new Error('training_trend_overflow');
+  if (!Number.isFinite(current) || !Number.isFinite(previous))
+    throw new Error('training_trend_overflow');
   const currentTotal = currentIds.length ? current : null;
   const previousTotal = previousIds.length ? previous : null;
   return Object.freeze({
-    source: name, metric, currentTotal, previousTotal,
+    source: name,
+    metric,
+    currentTotal,
+    previousTotal,
     change: currentTotal === null || previousTotal === null ? null : currentTotal - previousTotal,
-    currentIds: Object.freeze(currentIds.sort()), previousIds: Object.freeze(previousIds.sort()),
+    currentIds: Object.freeze(currentIds.sort()),
+    previousIds: Object.freeze(previousIds.sort()),
   });
 }

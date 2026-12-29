@@ -26,28 +26,28 @@ real caller roles before final acceptance.
 
 Check every row independently through the UI where available and the actual API or RPC. Names identify `supabase/functions/<slug>/index.ts`. For AAL2 operations require the allowed owner at elevated assurance. For one-time gates verify issuance after fresh MFA, successful use once, and rejection of missing, malformed, expired, reused, wrong-owner and wrong-action proofs with no side effects. A resumed request can use the original session cookie where the contract accepts a verified one-time gate. Test that a cookie alone cannot substitute for that proof.
 
-| Check | Surface and Edge handler | Expected proof |
-| --- | --- | --- |
-| [ ] | Data Sources Apple setup `apple-bridge-device` POST | `apple_bridge_create` |
-| [ ] | Apple revocation `apple-bridge-device` DELETE | `revoke_apple_bridge_device` checks `connection_revoke` in 20260904150000. Verify the active definition. The separate allowed key `apple_bridge_revoke` does not establish usage. |
-| [ ] | Data Sources Google connection `google-oauth-start`, `google-oauth-callback` | AAL2 start, bound and single-use callback state. Do not infer a fresh challenge from an audit label. |
-| [ ] | `google-connection-sync` | AAL2 user path |
-| [ ] | `google-connection-sources` | AAL2 and `connection_scope_change` |
-| [ ] | `google-connection-revoke` | AAL2 and `connection_revoke` |
-| [ ] | Test Gmail notification `notification-test` | `gmail_test_notification` using a controlled recipient |
-| [ ] | Devices `device-register` | `worker_device_register` |
-| [ ] | Devices `device-revoke` | `worker_device_revoke` |
-| [ ] | Digital Estate `digital-scan-create` | `digital_scan_create` including the resumed scan cookie |
-| [ ] | Digital Estate `digital-plan-approve` | AAL2 and plan identity. Check actual freshness separately. |
-| [ ] | Finance `finance-control` | `finance_configure` |
-| [ ] | Finance `finance-import` | `finance_import` |
-| [ ] | Career `github-career-sync` | `github_sync` via inline verification |
-| [ ] | Automations `schedule-update` | AAL2 and `schedule_update` |
-| [ ] | Personal `personal-profile` | AAL2 profile edits |
-| [ ] | Approvals `approval-decide` | AAL2 and applicable SQL freshness check |
-| [ ] | On-demand `workflow-launch`, `workflow-cancel` | AAL2 for each operation |
-| [ ] | `agent-runtime-contracts`, `prompt-governance` | AAL2 for each user operation |
-| [ ] | Settings `onboarding-update`, `onboarding-accept` | Manifest declares user JWT. Verify checklist, TOTP state and actual assurance before relying on audit labels. |
+| Check | Surface and Edge handler                                                     | Expected proof                                                                                                                                                                    |
+| ----- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ ]   | Data Sources Apple setup `apple-bridge-device` POST                          | `apple_bridge_create`                                                                                                                                                             |
+| [ ]   | Apple revocation `apple-bridge-device` DELETE                                | `revoke_apple_bridge_device` checks `connection_revoke` in 20260904150000. Verify the active definition. The separate allowed key `apple_bridge_revoke` does not establish usage. |
+| [ ]   | Data Sources Google connection `google-oauth-start`, `google-oauth-callback` | AAL2 start, bound and single-use callback state. Do not infer a fresh challenge from an audit label.                                                                              |
+| [ ]   | `google-connection-sync`                                                     | AAL2 user path                                                                                                                                                                    |
+| [ ]   | `google-connection-sources`                                                  | AAL2 and `connection_scope_change`                                                                                                                                                |
+| [ ]   | `google-connection-revoke`                                                   | AAL2 and `connection_revoke`                                                                                                                                                      |
+| [ ]   | Test Gmail notification `notification-test`                                  | `gmail_test_notification` using a controlled recipient                                                                                                                            |
+| [ ]   | Devices `device-register`                                                    | `worker_device_register`                                                                                                                                                          |
+| [ ]   | Devices `device-revoke`                                                      | `worker_device_revoke`                                                                                                                                                            |
+| [ ]   | Digital Estate `digital-scan-create`                                         | `digital_scan_create` including the resumed scan cookie                                                                                                                           |
+| [ ]   | Digital Estate `digital-plan-approve`                                        | AAL2 and plan identity. Check actual freshness separately.                                                                                                                        |
+| [ ]   | Finance `finance-control`                                                    | `finance_configure`                                                                                                                                                               |
+| [ ]   | Finance `finance-import`                                                     | `finance_import`                                                                                                                                                                  |
+| [ ]   | Career `github-career-sync`                                                  | `github_sync` via inline verification                                                                                                                                             |
+| [ ]   | Automations `schedule-update`                                                | AAL2 and `schedule_update`                                                                                                                                                        |
+| [ ]   | Personal `personal-profile`                                                  | AAL2 profile edits                                                                                                                                                                |
+| [ ]   | Approvals `approval-decide`                                                  | AAL2 and applicable SQL freshness check                                                                                                                                           |
+| [ ]   | On-demand `workflow-launch`, `workflow-cancel`                               | AAL2 for each operation                                                                                                                                                           |
+| [ ]   | `agent-runtime-contracts`, `prompt-governance`                               | AAL2 for each user operation                                                                                                                                                      |
+| [ ]   | Settings `onboarding-update`, `onboarding-accept`                            | Manifest declares user JWT. Verify checklist, TOTP state and actual assurance before relying on audit labels.                                                                     |
 
 ## Database and policy checks
 

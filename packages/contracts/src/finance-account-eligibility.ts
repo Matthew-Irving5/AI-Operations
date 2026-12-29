@@ -26,13 +26,23 @@ export function evaluateAccountConstraints(input: unknown, asOf: string) {
   const verified = (entry: z.infer<typeof fact> | null) =>
     entry !== null && entry.verification !== 'unverified' && entry.evidenceIds.length > 0;
   const failed = required.some((entry) => verified(entry) && entry?.result === 'fail');
-  const creditAge = parsed.creditReportObservedAt === null ? null : now - Date.parse(parsed.creditReportObservedAt);
-  const unknown = required.some((entry) => !verified(entry) || entry?.result === 'unknown') ||
-    (parsed.requiresCreditCheck && (creditAge === null || creditAge < 0 ||
-      creditAge > 45 * 24 * 60 * 60 * 1000 || !parsed.creditHistoryReconciled));
+  const creditAge =
+    parsed.creditReportObservedAt === null ? null : now - Date.parse(parsed.creditReportObservedAt);
+  const unknown =
+    required.some((entry) => !verified(entry) || entry?.result === 'unknown') ||
+    (parsed.requiresCreditCheck &&
+      (creditAge === null ||
+        creditAge < 0 ||
+        creditAge > 45 * 24 * 60 * 60 * 1000 ||
+        !parsed.creditHistoryReconciled));
   return Object.freeze({
-    state: failed ? 'excluded' as const : unknown ? 'unknown' as const : 'satisfied' as const,
-    evidenceIds: Object.freeze([...new Set(required.flatMap((entry) =>
-      verified(entry) && entry ? entry.evidenceIds : []))].sort()),
+    state: failed ? ('excluded' as const) : unknown ? ('unknown' as const) : ('satisfied' as const),
+    evidenceIds: Object.freeze(
+      [
+        ...new Set(
+          required.flatMap((entry) => (verified(entry) && entry ? entry.evidenceIds : [])),
+        ),
+      ].sort(),
+    ),
   });
 }

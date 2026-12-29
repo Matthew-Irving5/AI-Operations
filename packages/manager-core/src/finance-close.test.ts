@@ -49,19 +49,20 @@ it.each([
     calculated: 98n,
     blockers: ['closing_balance_invalid', 'closing_balance_missing'],
   },
-])('blocks an invalid $side balance without inventing a difference', ({
-  opening, closing, calculated, blockers,
-}) => {
-  const close = deriveFinanceClose(rows, opening, closing);
-  expect(close).toMatchObject({
-    readiness: 'blocked',
-    reconciled: false,
-    amountTotalMinor: -2n,
-    calculatedClosingMinor: calculated,
-    closingDifferenceMinor: null,
-    blockers,
-  });
-});
+])(
+  'blocks an invalid $side balance without inventing a difference',
+  ({ opening, closing, calculated, blockers }) => {
+    const close = deriveFinanceClose(rows, opening, closing);
+    expect(close).toMatchObject({
+      readiness: 'blocked',
+      reconciled: false,
+      amountTotalMinor: -2n,
+      calculatedClosingMinor: calculated,
+      closingDifferenceMinor: null,
+      blockers,
+    });
+  },
+);
 
 it('reconciles a large synthetic settled history exactly', () => {
   const history = Array.from({ length: 1200 }, (_, index) => ({
@@ -75,11 +76,15 @@ it('reconciles a large synthetic settled history exactly', () => {
   const entries = [...history, { ...settled, externalId: 'pending', status: 'pending' as const }];
   const close = deriveFinanceClose(entries, '90071992547410.01', '90071992547416.01');
   expect(close).toMatchObject({
-    readiness: 'ready', amountTotalMinor: 600n,
-    calculatedClosingMinor: 9007199254741601n, closingDifferenceMinor: 0n,
+    readiness: 'ready',
+    amountTotalMinor: 600n,
+    calculatedClosingMinor: 9007199254741601n,
+    closingDifferenceMinor: 0n,
   });
   const mismatch = deriveFinanceClose(entries, '90071992547410.01', '90071992547416.00');
   expect(mismatch).toMatchObject({
-    readiness: 'blocked', closingDifferenceMinor: -1n, blockers: ['closing_balance_mismatch'],
+    readiness: 'blocked',
+    closingDifferenceMinor: -1n,
+    blockers: ['closing_balance_mismatch'],
   });
 });

@@ -201,13 +201,21 @@ it('requires approval before an agent moves an external calendar commitment', ()
     approvalState: 'pending',
   };
   expect(evaluateCanonicalActionPolicy(proposal)).toEqual({
-    contractVersion: 1, decision: 'approval_required', reason: 'agent_approval_required',
+    contractVersion: 1,
+    decision: 'approval_required',
+    reason: 'agent_approval_required',
   });
-  expect(evaluateCanonicalActionPolicy({
-    ...proposal, authority: 'standing_policy', approvalState: 'not_required',
-    preauthorisedActions: ['google_calendar_event_update'],
-  })).toEqual({ contractVersion: 1, decision: 'deny', reason: 'standing_policy_disallowed' });
+  expect(
+    evaluateCanonicalActionPolicy({
+      ...proposal,
+      authority: 'standing_policy',
+      approvalState: 'not_required',
+      preauthorisedActions: ['google_calendar_event_update'],
+    }),
+  ).toEqual({ contractVersion: 1, decision: 'deny', reason: 'standing_policy_disallowed' });
   expect(evaluateCanonicalActionPolicy({ ...proposal, approvalState: 'approved' })).toEqual({
-    contractVersion: 1, decision: 'allow', reason: 'authorised',
+    contractVersion: 1,
+    decision: 'allow',
+    reason: 'authorised',
   });
 });
