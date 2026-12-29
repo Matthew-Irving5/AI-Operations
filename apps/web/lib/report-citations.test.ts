@@ -87,45 +87,31 @@ describe('report citations', () => {
   });
 
   it('loads only owned supporting links for sections in the requested reports', async () => {
-    const sections = {
-      select: vi.fn().mockReturnThis(),
-      in: vi.fn().mockReturnThis(),
-      order: vi.fn().mockResolvedValue({
-        data: [
-          { id: section, report_id: other, title: 'Section', content: 'Text', display_order: 0 },
-        ],
-      }),
-    };
-    const links = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      in: vi.fn().mockReturnThis(),
-      then: (resolve: (result: unknown) => void) => resolve({ data: [link] }),
-    };
-    const references = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      in: vi.fn().mockResolvedValue({ data: [reference] }),
-    };
-    const from = vi.fn((table: string) => {
-      if (table === 'report_sections') return sections;
-      if (table === 'evidence_links') return links;
-      if (table === 'evidence_references') return references;
-      throw new Error('Unexpected table');
+    const rpc = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: section,
+          report_id: other,
+          title: 'Section',
+          content: 'Text',
+          display_order: 0,
+          sources: [reference, { ...reference, id: other, user_id: other }],
+        },
+      ],
     });
     mocks.createClient.mockResolvedValue({
       auth: { getUser: async () => ({ data: { user: { id: owner } } }) },
-      from,
+      rpc,
     });
     const result = await reportSectionsWithCitations([other]);
     expect(result.error).toBeNull();
+    expect(result.data[0]?.citations).toHaveLength(1);
     expect(result.data[0]?.citations[0]?.href).toBe('https://example.org/research');
-    expect(sections.in).toHaveBeenCalledWith('report_id', [other]);
-    expect(links.eq.mock.calls).toEqual([
-      ['user_id', owner],
-      ['entity_type', 'report_section'],
-      ['relation', 'supports'],
-    ]);
-    expect(references.eq).toHaveBeenCalledWith('user_id', owner);
+    expect(rpc).toHaveBeenCalledWith('owned_report_sections', { p_reports: [other] });
+    rpc.mockResolvedValue({ error: { message: 'sensitive' } });
+    expect(await reportSectionsWithCitations([other])).toEqual({
+      data: [],
+      error: 'Report section could not be loaded.',
+    });
   });
 });

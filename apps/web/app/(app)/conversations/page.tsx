@@ -5,7 +5,8 @@ import {
   parseConversationLocation,
 } from '../../../lib/conversation-navigation';
 import { searchConversations } from '../../../lib/conversation-search';
-import { readConversationTimeline } from '../../../lib/conversation-timeline';
+import { readHistory } from './read-history';
+import { Transcript } from './transcript';
 import { readConversationUnread } from '../../../lib/conversation-unread';
 import { createSupabaseServerClient } from '../../../lib/supabase-server';
 import { ConversationSidebar, managerLabel } from './conversation-sidebar';
@@ -61,19 +62,9 @@ export default async function ConversationsPage({
       unreadCount: await readConversationUnread(client, item.id),
     })),
   );
-  let selectedThread:
-    | { subject: string; current_manager_code: string; status: string }
-    | undefined = rows.find((item) => item.id === selectedId);
-  let selectedUnavailable = false;
-  if (selectedId && !selectedThread) {
-    try {
-      const timeline = await readConversationTimeline(client, selectedId, { limit: 1 });
-      if (timeline) selectedThread = timeline.conversation;
-      else selectedUnavailable = true;
-    } catch {
-      selectedUnavailable = true;
-    }
-  }
+  const history = selectedId ? await readHistory(selectedId) : null;
+  const selectedThread = history ?? rows.find((item) => item.id === selectedId);
+  const selectedUnavailable = selectedId && !selectedThread;
   return (
     <>
       <h1>Conversations</h1>
@@ -126,6 +117,14 @@ export default async function ConversationsPage({
               <p>
                 {managerLabel(selectedThread.current_manager_code)} · {selectedThread.status}
               </p>
+              {history && selectedId ? (
+                <Transcript key={selectedId} thread={selectedId} initial={history} />
+              ) : (
+                <p role="alert">
+                  Messages could not be loaded.{' '}
+                  <a href={conversationLocation(location)}>Try again</a>
+                </p>
+              )}
             </>
           ) : (
             <p>Select a conversation from the history.</p>

@@ -7796,6 +7796,10 @@ export type Database = {
         Args: { p_canonical_hash: string; p_external_id: string; p_source_modified_at: string };
         Returns: string;
       };
+      owned_conversation_sources: {
+        Args: { p_ids: string[]; p_thread: string };
+        Returns: Json[];
+      };
       owned_delivery_state: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -7817,6 +7821,7 @@ export type Database = {
         Returns: { feedback_id: string; passed: boolean }[];
       };
       owned_operations_queue: { Args: { p_run_id?: string }; Returns: Json[] };
+      owned_report_sections: { Args: { p_reports: string[] }; Returns: Json[] };
       production_onboarding_complete: { Args: { p_user_id: string }; Returns: boolean };
       promote_mobile_health_snapshot: {
         Args: { p_snapshot_id: string; p_token_hash: string };
