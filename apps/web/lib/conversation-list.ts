@@ -11,6 +11,7 @@ const listPage = z.object({
       subject: z.string(),
       status: z.enum(['open', 'closed', 'archived']),
       current_manager_code: z.string(),
+      originating_channel: z.enum(['gmail', 'web_chat']),
       last_message_at: timestamp.nullable(),
       execution_state_summary: z.object({
         state: z.string().max(80).nullable(),

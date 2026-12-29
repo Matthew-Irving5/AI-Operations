@@ -11,6 +11,7 @@ const item = {
   subject: 'Synthetic subject',
   status: 'open',
   current_manager_code: 'personal',
+  originating_channel: 'web_chat',
   last_message_at: at,
   execution_state_summary: { state: null, activeRunId: null, updatedAt: null },
 };

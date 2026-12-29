@@ -123,6 +123,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
                         className="app-nav__link"
                         data-active={active || undefined}
                         href={destination.href}
+                        {...(destination.href === '/conversations' ? { prefetch: false } : {})}
                         title={navigationCollapsed ? destination.label : undefined}
                       >
                         <span aria-hidden="true" className="app-nav__short-label">

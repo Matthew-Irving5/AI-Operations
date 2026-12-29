@@ -32,6 +32,7 @@ const conversation = z.object({
   status: z.enum(["open", "closed", "archived"]),
   subject: z.string(),
   current_manager_code: z.string(),
+  originating_channel: z.enum(["gmail", "web_chat"]),
   last_message_at: timestamp.nullable(),
   execution_state_summary: z.object({
     state: z.string().max(80).nullable(),
@@ -50,7 +51,7 @@ const message = z.object({
   processing_status: z.string(),
 });
 const columns =
-  "id,user_id,status,subject,current_manager_code,last_message_at,execution_state_summary";
+  "id,user_id,status,subject,current_manager_code,originating_channel,last_message_at,execution_state_summary";
 const unavailable = () =>
   Response.json({ code: "conversation_unavailable" }, { status: 502 });
 

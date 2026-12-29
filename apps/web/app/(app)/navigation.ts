@@ -44,6 +44,14 @@ export const navigationGroups: ReadonlyArray<{
         keywords: 'home dashboard today',
       },
       {
+        id: 'conversations',
+        label: 'Conversations',
+        shortLabel: 'CO',
+        href: '/conversations',
+        group: 'everyday',
+        keywords: 'conversations messages chat gmail inbox',
+      },
+      {
         id: 'personal',
         label: 'Personal',
         shortLabel: 'ME',
