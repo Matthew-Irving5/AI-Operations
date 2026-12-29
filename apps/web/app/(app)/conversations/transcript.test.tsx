@@ -60,5 +60,6 @@ it('keeps long responses literal and discloses only mapped work without exposing
     'Details unavailable',
   ])
     expect(html).toContain(text);
-  expect(html).not.toMatch(/private-link|target4|<script>/);
+  expect(html).not.toMatch(/private-link|target4/i);
+  expect(html.toLowerCase()).not.toContain('<script');
 });
