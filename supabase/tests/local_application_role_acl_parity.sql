@@ -60,6 +60,8 @@ WITH grants AS (
       to_regprocedure('public.valid_training_sessions(jsonb,date,date)'),
       -- Current recurring cap read is checked in rpc_security.sql.
       to_regprocedure('public.commit_verified_health(uuid,text,jsonb)'),
+      to_regprocedure('public.owned_conversation_sources(uuid,uuid[])'),
+      to_regprocedure('public.owned_report_sections(uuid[])'),
       to_regprocedure('public.owned_feedback_evaluations(uuid[])'),
       to_regprocedure('public.owned_operations_queue(uuid)'),
       to_regprocedure('public.owned_delivery_state()'),

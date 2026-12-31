@@ -53,7 +53,7 @@ it('shows owner-scoped history, source, recency, unread count and URL selection'
   expect(html).toContain('Personal');
   expect(html).toContain('2 unread');
   expect(html).toContain('Dec 2026');
-  expect(mocks.timeline).not.toHaveBeenCalled();
+  expect(mocks.timeline).toHaveBeenCalledWith({}, id, { limit: 50 });
 });
 
 it('preserves the reader order and shows channel and updated unread counts across reads', async () => {
@@ -83,10 +83,12 @@ it('preserves the reader order and shows channel and updated unread counts acros
 
 it('loads a selected thread outside the first page and rejects invalid selection', async () => {
   mocks.timeline.mockResolvedValue({
+    items: [],
+    nextCursor: null,
     conversation: { ...row, id: other, subject: 'Older thread' },
   });
   expect(await render(other)).toContain('Older thread');
-  expect(mocks.timeline).toHaveBeenCalledWith({}, other, { limit: 1 });
+  expect(mocks.timeline).toHaveBeenCalledWith({}, other, { limit: 50 });
   expect(await render('invalid')).toContain('This conversation view could not be loaded');
 });
 

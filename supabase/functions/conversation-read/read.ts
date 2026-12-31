@@ -45,6 +45,7 @@ const message = z.object({
   conversation_id: z.uuid(),
   created_at: timestamp,
   body_text: z.string().nullable(),
+  manager_code: z.string().nullish(),
   sender_kind: z.string(),
   channel: z.string(),
   semantic_type: z.string(),
@@ -140,7 +141,7 @@ export async function readPage(
   ) return unavailable();
   const q = db.from("conversation_messages")
     .select(
-      "id,conversation_id,created_at,body_text,sender_kind,channel,semantic_type,processing_status",
+      "id,conversation_id,created_at,body_text,sender_kind,manager_code,channel,semantic_type,processing_status",
     )
     .eq("user_id", owner).eq("conversation_id", page.conversationId)
     .order("created_at", { ascending: false }).order("id", { ascending: false })
