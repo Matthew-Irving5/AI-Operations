@@ -36,16 +36,17 @@ def _digest(path: Path) -> str:
 
 
 def execute(manifest: ActionManifest, roots: tuple[Path, ...], quarantine_root: Path) -> Path:
-    source = _within(Path(manifest.source), roots)
+    restoring = manifest.action is ActionType.RESTORE
+    source = _within(Path(manifest.source), (quarantine_root,) if restoring else roots)
     if source.is_symlink() or not source.is_file():
         raise ValueError("source_reparse_or_missing")
     stat = source.stat()
     if stat.st_mtime_ns != manifest.precondition.modified_at_ns or _digest(source) != manifest.precondition.sha256:
         raise ValueError("source_precondition_changed")
-    if manifest.action not in (ActionType.MOVE, ActionType.RENAME, ActionType.QUARANTINE):
+    if manifest.action not in (ActionType.MOVE, ActionType.RENAME, ActionType.QUARANTINE, ActionType.RESTORE):
         raise ValueError("manifest_operation_denied")
     quarantine = quarantine_root.resolve()
-    if source.is_relative_to(quarantine):
+    if source.is_relative_to(quarantine) and not restoring:
         raise ValueError("quarantine_requires_restore")
     allowed = (quarantine_root,) if manifest.action is ActionType.QUARANTINE else roots
     target = _within(Path(manifest.destination or ""), allowed)

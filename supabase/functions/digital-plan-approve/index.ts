@@ -1,3 +1,9 @@
+import {
+  approvedWorkerPlan,
+  manifestId,
+  recentTotp,
+  workerAuthorityFields,
+} from "../_shared/worker-manifest.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { getAal2Identity } from "../_shared/auth-assurance.ts";
 const url = Deno.env.get("SUPABASE_URL") ?? "";
@@ -17,7 +23,7 @@ const canonicalise = (value: unknown): unknown => {
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-        a.localeCompare(b)
+        a < b ? -1 : a > b ? 1 : 0
       ).map(([key, child]) => [key, canonicalise(child)]),
     );
   }
@@ -48,6 +54,7 @@ Deno.serve(async (request) => {
   );
   const body = await request.json().catch(() => null) as {
     planId?: string;
+    executionId?: string;
     expectedPayloadSha256?: string;
   } | null;
   if (
@@ -66,19 +73,23 @@ Deno.serve(async (request) => {
   if (!plan.data || plan.data.payload_sha256 !== body.expectedPayloadSha256) {
     return json({ code: "immutable_plan_mismatch" }, 422);
   }
-  if (
-    !Array.isArray(plan.data.payload) || !plan.data.payload.length ||
-    !plan.data.payload.every((action) => {
-      const item = action as Record<string, unknown>;
-      return ["move", "rename", "archive", "quarantine", "purge_quarantine"]
-        .includes(String(item.action)) &&
-        typeof item.source === "string" &&
-        (String(item.action) === "purge_quarantine" ||
-          typeof item.destination === "string") &&
-        !!item.precondition && typeof item.precondition === "object";
-    })
-  ) return json({ code: "plan_actions_invalid" }, 422);
-  const expires_at = new Date(Date.now() + 10 * 60_000).toISOString();
+  if (!body.executionId || !recentTotp(accessToken, Date.now())) {
+    return json({ code: "fresh_mfa_required" }, 403);
+  }
+  const requestRow = await service.from("execution_requests").select(
+    workerAuthorityFields,
+  ).eq("id", body.executionId).eq("user_id", identity.user.id).maybeSingle();
+  const approved = approvedWorkerPlan(
+    {
+      planId: plan.data.id,
+      deviceId: plan.data.device_id,
+      actions: plan.data.payload,
+    },
+    requestRow.data,
+    Date.now(),
+  );
+  if (!approved) return json({ code: "plan_authority_invalid" }, 403);
+  const { expires_at, approval_id, execution_id } = approved;
   const privateKey = Deno.env.get("WORKER_MANIFEST_PRIVATE_KEY_B64");
   if (!privateKey) return json({ code: "manifest_signing_unavailable" }, 503);
   const signingKey = await crypto.subtle.importKey(
@@ -89,9 +100,13 @@ Deno.serve(async (request) => {
     ["sign"],
   );
   const manifests = [];
-  for (const action of plan.data.payload as Record<string, unknown>[]) {
+  for (const [index, action] of approved.actions.entries()) {
     const payload = {
-      manifest_id: crypto.randomUUID(),
+      version: 1,
+      plan_id: plan.data.id,
+      approval_id,
+      execution_id,
+      manifest_id: await manifestId(plan.data.id, index),
       device_id: plan.data.device_id,
       expires_at,
       ...action,
@@ -103,6 +118,7 @@ Deno.serve(async (request) => {
       ),
     ));
     manifests.push({
+      id: payload.manifest_id,
       plan_id: plan.data.id,
       device_id: plan.data.device_id,
       payload,
@@ -118,10 +134,11 @@ Deno.serve(async (request) => {
   if (manifest.error || !manifest.data?.length) {
     return json({ code: "manifest_create_failed" }, 500);
   }
-  await service.from("digital_plans").update({
+  const transition = await service.from("digital_plans").update({
     status: "approved",
     approved_at: new Date().toISOString(),
-  }).eq("id", plan.data.id).eq("status", "proposed");
+  }).eq("id", plan.data.id).eq("status", "proposed").select("id").maybeSingle();
+  if (!transition.data) return json({ code: "plan_transition_failed" }, 409);
   await service.from("audit_events").insert({
     user_id: identity.user.id,
     actor_type: "user",
