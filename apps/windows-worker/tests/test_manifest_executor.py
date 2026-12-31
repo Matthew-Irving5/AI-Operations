@@ -108,3 +108,59 @@ def test_parquet_zstd_archive_round_trip(tmp_path: Path) -> None:
     archive.write_bytes(archive.read_bytes() + b"tamper")
     with pytest.raises(ValueError, match="archive_sha256_mismatch"):
         restore_parquet(archive, manifest)
+
+
+@pytest.mark.parametrize("case", ["traversal", "junction", "quarantine_scope", "collision", "rename_scope"])
+def test_denied_destination_has_no_side_effects(
+    tmp_path: Path, case: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("keep")
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    quarantine = tmp_path / "quarantine"
+    quarantine.mkdir()
+    existing = quarantine / source.name
+    existing.write_text("previous")
+    destination = folder / "result.txt"
+    action = "move"
+    if case == "traversal":
+        destination = folder / ".." / "result.txt"
+    elif case == "junction":
+        monkeypatch.setattr(Path, "is_junction", lambda path: path == folder)
+    elif case in ("quarantine_scope", "collision"):
+        action = "quarantine"
+        if case == "collision":
+            destination = existing
+    else:
+        action = "rename"
+    key = Ed25519PrivateKey.generate()
+    payload, _, public = signed_payload(source, destination, key)
+    payload["action"] = action
+    data = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    manifest = verify_manifest(payload, base64.b64encode(key.sign(data)).decode(), public,
+                               "device-1", datetime.now(UTC))
+    with pytest.raises(ValueError):
+        execute(manifest, (tmp_path,), quarantine)
+    assert source.read_text() == "keep"
+    assert existing.read_text() == "previous"
+    assert not (folder / "result.txt").exists()
+    assert not (tmp_path / "result.txt").exists()
+
+
+@pytest.mark.parametrize("action", ["move", "rename", "quarantine"])
+def test_exact_signed_destination(tmp_path: Path, action: str) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("approved")
+    quarantine = tmp_path / "quarantine"
+    folder = {"move": tmp_path / "folder", "rename": tmp_path, "quarantine": quarantine}[action]
+    target = folder / "signed-name.txt"
+    key = Ed25519PrivateKey.generate()
+    payload, _, public = signed_payload(source, target, key)
+    payload["action"] = action
+    data = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    manifest = verify_manifest(payload, base64.b64encode(key.sign(data)).decode(), public,
+                               "device-1", datetime.now(UTC))
+    assert execute(manifest, (tmp_path,), quarantine) == target
+    assert target.read_text() == "approved"
+    assert not source.exists()
