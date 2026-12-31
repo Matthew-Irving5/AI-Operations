@@ -48,13 +48,20 @@ authorization state must remain unchanged. If the approved administrator seed pr
 unavailable, stop before MFA-gated staging acceptance and have the project administrator restore
 the supported provisioning path.
 
-For Pass 4, configure separate private Health and Finance archive gateways plus their matching
+Configure the private Health and Finance archive endpoints with their matching
 secrets: `HEALTH_ARCHIVE_GATEWAY_URL`, `HEALTH_ARCHIVE_GATEWAY_SECRET`, `HEALTH_INGEST_SECRET`,
 `FINANCE_ARCHIVE_GATEWAY_URL`, and `FINANCE_ARCHIVE_GATEWAY_SECRET`. The Finance gateway is the
 authenticated `POST /api/internal/finance-archive` route on the environment's Cloudflare Worker;
 it writes only to the private `ARCHIVE_BUCKET` R2 binding, verifies the content SHA-256, and
 returns an owner-scoped key, digest, byte count, MIME type and replay status after readback. The gateway secret is configured as both a Cloudflare
 Worker secret and a Supabase Edge Function secret; it never appears in browser code or logs.
+Health uses the same environment's private Worker at `/api/archive/upload`. The server-only
+`HEALTH_ARCHIVE_GATEWAY_SECRET` must match the Worker's shared upload credential
+(`FINANCE_ARCHIVE_GATEWAY_SECRET`). Keep `HEALTH_INGEST_SECRET` separate from both. User sessions
+and MFA credentials cannot replace the integration secret. Limit each exact JSON export to
+1,000,000 UTF-8 bytes. Retry identical bytes with the original idempotency key. A conflict
+requires reconciliation and must not be retried with a different key.
+
 Do not enable either import until the gateway, private bucket policy, and synthetic staging
 validation are complete.
 
