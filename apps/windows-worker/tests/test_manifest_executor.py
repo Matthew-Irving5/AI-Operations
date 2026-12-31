@@ -15,7 +15,6 @@ from ai_operations_worker.manifest import verify_manifest
 from ai_operations_worker.results import sign_scan_result
 from ai_operations_worker.state import StateStore
 
-
 DEVICE_ID = "00000000-0000-4000-8000-000000000005"
 
 

@@ -5,10 +5,10 @@ from __future__ import annotations
 import base64
 import json
 import re
-from uuid import UUID
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
