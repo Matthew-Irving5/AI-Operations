@@ -10,7 +10,7 @@ overrides:
   sharp: 0.35.5
   undici: 7.30.1
   vitest: 4.1.11
-  js-yaml: 4.3.2
+  js-yaml: 4.3.3
   qs: 6.16.0
   braces: 'workspace:@ai-operations/braces-safe@*'
   proxy-addr: 2.0.8
@@ -21,4 +21,4 @@ overrides:
 
   'body-parser@>=2.0.0 <2.4.0': 2.4.0
   'zod@<4.6.6': 4.6.6
-  'ws@>=8.0.0 <8.23.0': 8.23.0
+  'ws@>=8.0.0 <8.23.4': 8.23.4

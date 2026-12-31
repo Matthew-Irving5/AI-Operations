@@ -37,6 +37,8 @@ test('Node and deployed Edge boundaries use the patched Zod release', () => {
 
 test('tooling transitive security patches remain pinned', () => {
   const workspace = readFileSync('pnpm-workspace.yaml', 'utf8');
+  assert.match(workspace, /js-yaml: 4\.3\.3/);
+  assert.match(workspace, /'ws@>=8\.0\.0 <8\.23\.4': 8\.23\.4/);
   assert.match(workspace, /undici: 7\.30\.1/);
   assert.match(workspace, /'body-parser@>=2\.0\.0 <2\.4\.0': 2\.4\.0/);
   assert.match(workspace, /'zod@<4\.6\.6': 4\.6\.6/);
