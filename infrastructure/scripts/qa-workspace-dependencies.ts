@@ -18,6 +18,7 @@ export const localSupabaseWorkspaceFiles = [
   'packages/contracts/src/finance-account-eligibility.ts',
   'packages/contracts/src/finance-offer-decision.ts',
   'packages/contracts/src/procurement.ts',
+  'packages/contracts/src/planner-actions.ts',
   'packages/contracts/src/procurement-watch.ts',
   'packages/contracts/src/technology-radar-recommendation.ts',
   'packages/contracts/src/technology-radar.ts',
