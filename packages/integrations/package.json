@@ -12,6 +12,6 @@
     "vitest": "3.2.6"
   },
   "dependencies": {
-    "parse5": "7.3.0"
+    "parse5": "8.1.1"
   }
 }
