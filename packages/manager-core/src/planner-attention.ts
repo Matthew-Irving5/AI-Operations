@@ -38,7 +38,7 @@ const commitment = z
       : !c.startsAt && !c.endsAt,
   )
   .refine((c) => c.kind !== 'deadline' || !!c.dueAt);
-const inputSchema = z.strictObject({
+export const plannerInputSchema = z.strictObject({
   now: time,
   userId: id,
   correlationId: id,
@@ -48,7 +48,7 @@ const inputSchema = z.strictObject({
 });
 type Commitment = z.output<typeof commitment>;
 
-async function fingerprint(value: unknown) {
+export async function plannerFingerprint(value: unknown) {
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(JSON.stringify(value)),
@@ -57,7 +57,7 @@ async function fingerprint(value: unknown) {
 }
 
 /** Only caller-supplied state. A new correlation or evaluation time is not itself a material change. */
-export async function assemblePlannerAttention(input: z.input<typeof inputSchema>) {
+export async function assemblePlannerAttention(input: z.input<typeof plannerInputSchema>) {
   const {
     now,
     userId,
@@ -65,7 +65,7 @@ export async function assemblePlannerAttention(input: z.input<typeof inputSchema
     minimumBufferMinutes,
     commitments: raw,
     seenKeys,
-  } = inputSchema.parse(input);
+  } = plannerInputSchema.parse(input);
   const indexed = new Map<string, Commitment>();
   for (const c of raw) {
     const previous = indexed.get(c.id);
@@ -172,7 +172,7 @@ export async function assemblePlannerAttention(input: z.input<typeof inputSchema
         : clash
           ? 'Review both commitments and allow a buffer.'
           : 'Review the next step and deadline.';
-    const hash = await fingerprint([
+    const hash = await plannerFingerprint([
       userId,
       c,
       reason,
