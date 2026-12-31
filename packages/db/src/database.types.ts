@@ -7419,6 +7419,10 @@ export type Database = {
         Args: { p_completed_at: string; p_reply: Json; p_request_id: string; p_status: string };
         Returns: Json;
       };
+      commit_verified_health: {
+        Args: { p_owner: string; p_raw: string; p_receipt: Json };
+        Returns: Json;
+      };
       complete_job_queue:
         | {
             Args: {

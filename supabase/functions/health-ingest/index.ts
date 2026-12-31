@@ -1,6 +1,6 @@
 // Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
-import { verifySharedSecret } from "../_shared/auth-contract.ts";
+import { archiveHealth, authorizedExport } from "./archive.ts";
 
 const service = createClient(
   Deno.env.get("SUPABASE_URL") ?? "",
@@ -11,13 +11,6 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "content-type": "application/json" },
   });
-const hash = async (value: string) =>
-  Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
-    ),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
 type Sample = {
   externalId: string;
   metric: string;
@@ -53,19 +46,32 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") {
     return json({ code: "method_not_allowed" }, 405);
   }
-  if (
-    !verifySharedSecret(
-      request,
-      "x-health-ingest-secret",
-      Deno.env.get("HEALTH_INGEST_SECRET"),
-    )
-  ) {
+  if (!authorizedExport(request, Deno.env.get("HEALTH_INGEST_SECRET"))) {
     return json({ code: "unauthorised" }, 401);
   }
-  if (Number(request.headers.get("content-length") ?? 0) > 5_000_000) {
+  if (Number(request.headers.get("content-length") ?? 0) > 1_000_000) {
     return json({ code: "payload_too_large" }, 413);
   }
-  const raw = await request.text();
+  const reader = request.body?.getReader();
+  if (!reader) return json({ code: "invalid_payload" }, 400);
+  let raw = "";
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  try {
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 1_000_000) {
+        await reader.cancel();
+        return json({ code: "payload_too_large" }, 413);
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    raw += decoder.decode();
+  } catch {
+    return json({ code: "invalid_payload" }, 400);
+  }
   let body: Payload | null;
   try {
     body = JSON.parse(raw) as Payload;
@@ -87,102 +93,43 @@ Deno.serve(async (request) => {
   if (!archiveUrl || !archiveSecret) {
     return json({ code: "archive_unconfigured" }, 503);
   }
-  const digest = await hash(raw);
-  const archived = await fetch(archiveUrl, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-archive-secret": archiveSecret,
-      "x-content-sha256": digest,
-    },
-    body: raw,
-  });
-  const archive = await archived.json().catch(() => null) as {
-    key?: string;
-    bytes?: number;
-  } | null;
-  if (!archived.ok || !archive?.key || typeof archive.bytes !== "number") {
-    return json({ code: "archive_failed" }, 502);
-  }
   const user = await service.from("app_users").select("id").eq(
     "email",
     "matthewirving99@gmail.com",
-  ).maybeSingle();
-  if (!user.data) return json({ code: "allowed_user_missing" }, 500);
-  const object = await service.from("source_objects").insert({
-    user_id: user.data.id,
-    r2_key: archive.key,
-    sha256: digest,
-    size_bytes: archive.bytes,
-    mime_type: "application/json",
-    data_classification: "highly_sensitive",
-    source: "apple_health",
-    captured_at: new Date().toISOString(),
-  }).select("id").single();
-  if (object.error || !object.data) {
-    return json({ code: "archive_metadata_failed" }, 500);
+  ).eq("is_allowed", true).maybeSingle();
+  if (user.error || !user.data) {
+    return json({ code: "allowed_user_missing" }, 503);
   }
-  const imported = await service.from("health_imports").insert({
-    user_id: user.data.id,
-    source: "apple_health",
-    idempotency_key: body.idempotencyKey,
-    payload_sha256: digest,
-    source_object_id: object.data.id,
-    device_name: body.deviceName ?? null,
-    collected_from: body.collectedFrom,
-    collected_to: body.collectedTo,
-  }).select("id").single();
-  if (imported.error?.code === "23505") {
-    return json({ imported: false, replay: true });
+  let receipt: Awaited<ReturnType<typeof archiveHealth>>;
+  try {
+    receipt = await archiveHealth(
+      {
+        project: Deno.env.get("SUPABASE_URL") ?? "",
+        endpoint: archiveUrl,
+        secret: archiveSecret,
+      },
+      user.data.id,
+      raw,
+      body.collectedTo,
+    );
+  } catch {
+    return json({ code: "archive_unreachable" }, 502);
   }
-  if (imported.error || !imported.data) {
+  if (!receipt) return json({ code: "archive_failed" }, 502);
+  const { data, error } = await service.rpc("commit_verified_health", {
+    p_owner: user.data.id,
+    p_raw: raw,
+    p_receipt: receipt,
+  });
+  if (error?.code === "23505") return json({ code: "import_conflict" }, 409);
+  if (error || !data || typeof data.importId !== "string") {
     return json({ code: "import_create_failed" }, 500);
   }
-  const rows = body.samples.map((sample) => ({
-    user_id: user.data!.id,
-    import_id: imported.data.id,
-    source: "apple_health",
-    external_id: sample.externalId,
-    metric: sample.metric,
-    observed_at: sample.observedAt,
-    value: sample.value,
-    unit: sample.unit,
-    original_value: sample.value,
-    original_unit: sample.unit,
-    device_name: sample.deviceName ?? body.deviceName ?? null,
-    revision: sample.revision ?? 1,
-    deleted_at: sample.deletedAt ?? null,
-  }));
-  const stored = rows.length
-    ? await service.from("health_samples").upsert(rows, {
-      onConflict: "user_id,source,external_id,revision",
-    })
-    : { error: null };
-  if (stored.error) return json({ code: "sample_store_failed" }, 500);
-  await service.from("health_imports").update({ status: "processed" }).eq(
-    "id",
-    imported.data.id,
-  );
-  const freshness = await service.rpc("record_source_freshness", {
-    p_user_id: user.data.id,
-    p_source: "apple_health",
-    p_last_source_at: body.collectedTo,
-    p_last_success_at: new Date().toISOString(),
-    p_expected_cadence: "24 hours",
-    p_state: "fresh",
-    p_stale_reason: null,
-    p_evidence: {
-      transport: "health_ingest",
-      import_id: imported.data.id,
-      persisted_count: rows.length,
-    },
-  });
-  if (freshness.error) {
-    return json({ code: "freshness_persistence_failed" }, 500);
-  }
   return json({
-    imported: true,
-    importId: imported.data.id,
-    samples: rows.length,
-  }, 201);
+    importId: data.importId,
+    imported: data.imported === true,
+    ...(data.replay === true
+      ? { replay: true }
+      : { samples: body.samples.length }),
+  }, data.replay === true ? 200 : 201);
 });
