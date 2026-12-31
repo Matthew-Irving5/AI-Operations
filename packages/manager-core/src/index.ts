@@ -1,4 +1,8 @@
-import type { ActionProposal, ManagerCode } from '@ai-operations/contracts';
+import {
+  plannerIntervalsConflict,
+  type ActionProposal,
+  type ManagerCode,
+} from '@ai-operations/contracts';
 export * from './finance-offer-ranking';
 export * from './orchestrator';
 export * from './registry';
@@ -123,8 +127,8 @@ export function planPersonalDay(input: PersonalPlanningInput): PersonalPlanningR
     const previous = orderedEvents[index - 1];
     const current = orderedEvents[index];
     if (!previous || !current) continue;
-    const requiredStart = new Date(previous.endsAt).getTime() + input.minimumBufferMinutes * 60_000;
-    if (new Date(current.startsAt).getTime() < requiredStart) conflicts.push(current.id);
+    if (plannerIntervalsConflict(previous, current, input.minimumBufferMinutes))
+      conflicts.push(current.id);
   }
   const now = new Date(input.now).getTime();
   const rankedReminderIds = input.reminders
