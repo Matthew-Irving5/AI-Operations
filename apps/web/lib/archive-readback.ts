@@ -35,11 +35,14 @@ type ArchiveVerification =
     };
 
 /** Verify the stored object before returning a reference to its caller. */
-export async function verifyArchiveObject(
+export async function readVerifiedArchive(
   bucket: ArchiveReader,
   key: string,
   expected: ArchiveExpectation,
-): Promise<ArchiveVerification> {
+): Promise<
+  | (Extract<ArchiveVerification, { ok: true }> & { content: ArrayBuffer })
+  | Extract<ArchiveVerification, { ok: false }>
+> {
   const metadata = parseArchiveUploadMetadata({ ...expected, filename: 'archive' });
   const prefix = expected.environment === 'production' ? 'prod' : 'staging';
   if (
@@ -72,6 +75,7 @@ export async function verifyArchiveObject(
     }
     return {
       ok: true,
+      content: content.buffer,
       key,
       sha256: expected.sha256,
       bytes: content.byteLength,
@@ -81,4 +85,22 @@ export async function verifyArchiveObject(
   } catch {
     return { ok: false, code: 'read_failed' };
   }
+}
+
+/** Upload acknowledgements must contain metadata only. */
+export async function verifyArchiveObject(
+  bucket: ArchiveReader,
+  key: string,
+  expected: ArchiveExpectation,
+): Promise<ArchiveVerification> {
+  const result = await readVerifiedArchive(bucket, key, expected);
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    key: result.key,
+    userId: result.userId,
+    sha256: result.sha256,
+    bytes: result.bytes,
+    mimeType: result.mimeType,
+  };
 }

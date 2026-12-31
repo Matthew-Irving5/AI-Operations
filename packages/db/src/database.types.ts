@@ -7188,6 +7188,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      authorize_archive_download: {
+        Args: { p_gate: string; p_key: string; p_request: string };
+        Returns: Json;
+      };
       claim_job_queue: {
         Args: { p_limit?: number; p_worker_id: string };
         Returns: {

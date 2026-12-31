@@ -19,6 +19,7 @@ insert into rpc_security_expected values
   ('public.owned_conversation_sources(uuid,uuid[])', false, true, false),
   ('public.owned_report_sections(uuid[])', false, true, false),
   ('public.owned_feedback_evaluations(uuid[])', false, true, false),
+  ('public.authorize_archive_download(text,uuid,uuid)', false, true, false),
   ('public.owned_operations_queue(uuid)', false, true, false),
   ('public.owned_delivery_state()', false, true, false),
   ('public.current_recurring_cap()', false, true, false),
