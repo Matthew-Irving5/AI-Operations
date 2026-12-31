@@ -10,5 +10,8 @@
   "devDependencies": {
     "typescript": "5.8.3",
     "vitest": "3.2.6"
+  },
+  "dependencies": {
+    "parse5": "7.3.0"
   }
 }
