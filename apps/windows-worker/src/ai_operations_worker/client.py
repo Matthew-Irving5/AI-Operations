@@ -143,12 +143,14 @@ class ControlPlaneClient:
                     self.config.device_id,
                     datetime.now(UTC),
                 )
+                if action.manifest_id != manifest_id:
+                    raise ValueError("manifest_identity_mismatch")
                 if not self.state.mark_manifest_completed(action.manifest_id, datetime.now(UTC).isoformat()):
                     raise ValueError("manifest_replayed")
-                destination = execute(action, self.config.allowed_roots, self.config.quarantine_root)
+                execute(action, self.config.allowed_roots, self.config.quarantine_root)
                 result = {
                     "deviceId": self.config.device_id, "manifestId": manifest_id,
-                    "success": True, "detail": str(destination),
+                    "success": True, "detail": "signed_action_completed",
                 }
                 try:
                     return self.post("/worker-submit-action-result", result)

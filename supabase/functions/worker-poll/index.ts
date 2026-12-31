@@ -1,4 +1,8 @@
 // Edge bundle generation AI-266.
+import {
+  approvedWorkerPlan,
+  workerAuthorityFields,
+} from "../_shared/worker-manifest.ts";
 import { authenticateWorker, workerService } from "../_shared/worker-auth.ts";
 import { workerScanContextSchema } from "../_shared/worker-scan-context.ts";
 import {
@@ -141,16 +145,67 @@ Deno.serve(async (request) => {
       WORKER_CAPABILITIES.signedFileActions,
     )
     ? await workerService.from("worker_action_manifests").select(
-      "id,payload,signature_b64,expires_at",
-    ).eq("device_id", auth.device.id).is("consumed_at", null).gt(
+      "id,plan_id,payload,signature_b64,expires_at,digital_plans!inner(status,user_id,device_id,payload)",
+    ).eq("digital_plans.status", "approved").eq(
+      "digital_plans.user_id",
+      auth.device.user_id,
+    ).eq("digital_plans.device_id", auth.device.id).eq(
+      "device_id",
+      auth.device.id,
+    ).is("consumed_at", null).gt(
       "expires_at",
       new Date().toISOString(),
     ).order("created_at").limit(1).maybeSingle()
     : { data: null, error: null };
+  if (manifest.data) {
+    const row = manifest.data;
+    const signed = row.payload;
+    const plan = Array.isArray(row.digital_plans)
+      ? row.digital_plans[0]
+      : row.digital_plans;
+    if (
+      !plan || signed?.version !== 1 || signed?.manifest_id !== row.id ||
+      signed?.plan_id !== row.plan_id || signed?.device_id !== auth.device.id
+    ) {
+      return json(
+        { code: "manifest_scope_invalid", stage: "poll" },
+        409,
+        requestId,
+      );
+    }
+    const current = await workerService.from("execution_requests").select(
+      workerAuthorityFields,
+    )
+      .eq("user_id", auth.device.user_id).eq("id", signed.execution_id)
+      .maybeSingle();
+    const allowed = approvedWorkerPlan(
+      { planId: row.plan_id, deviceId: auth.device.id, actions: plan.payload },
+      current.data,
+      Date.now(),
+    );
+    if (!allowed || allowed.approval_id !== signed.approval_id) {
+      return json(
+        { code: "manifest_authority_invalid", stage: "poll" },
+        409,
+        requestId,
+      );
+    }
+  }
   return manifest.error
     ? json({ code: "poll_failed", stage: "poll" }, 500, requestId)
     : json(
-      { scan: null, manifest: manifest.data, stage: "poll" },
+      {
+        scan: null,
+        manifest: manifest.data
+          ? {
+            id: manifest.data.id,
+            payload: manifest.data.payload,
+            signature_b64: manifest.data.signature_b64,
+            expires_at: manifest.data.expires_at,
+          }
+          : null,
+        stage: "poll",
+      },
       200,
       requestId,
     );
