@@ -7971,6 +7971,10 @@ export type Database = {
         };
         Returns: undefined;
       };
+      planner_approval_expiry: {
+        Args: { p_request: string; p_user: string };
+        Returns: string;
+      };
       planner_inverse_snapshot: {
         Args: { p_receipt: string; p_user: string };
         Returns: Json;

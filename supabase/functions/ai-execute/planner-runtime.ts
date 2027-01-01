@@ -51,6 +51,13 @@ const loaded = z.object({
 function deny(): never {
   throw new Error("planner_authority_unavailable");
 }
+export function londonWeekday(instant: string) {
+  const day = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    weekday: "short",
+  }).format(new Date(instant));
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(day);
+}
 export async function readBusyWindow(
   transport: typeof fetch,
   token: string,
@@ -170,7 +177,10 @@ export function registeredPlannerAdapters(
       if (action.after && "startsAt" in action.after) {
         const prefs = await db.from("time_preferences").select(
           "minimum_unscheduled_buffer_minutes",
-        ).eq("user_id", userId).single();
+        ).eq("user_id", userId).eq(
+          "weekday",
+          londonWeekday(action.after.startsAt),
+        ).single();
         if (prefs.error) deny();
         minimumBufferMinutes = z.number().int().min(0).max(1440).parse(
           prefs.data?.minimum_unscheduled_buffer_minutes,
@@ -192,13 +202,10 @@ export function registeredPlannerAdapters(
         if (original.error || !original.data) deny();
         inverseSnapshot = original.data;
       }
-      const approval = await db.from("approvals").select("expires_at").eq(
-        "id",
-        r.approvalId,
-      ).eq("action_id", r.actionId).eq("user_id", userId).eq(
-        "decision",
-        "approved",
-      ).single();
+      const approval = await db.rpc("planner_approval_expiry", {
+        p_user: userId,
+        p_request: requestId,
+      });
       if (approval.error) deny();
       return {
         credentials: {
@@ -232,7 +239,7 @@ export function registeredPlannerAdapters(
           minimumBufferMinutes,
           events,
           now: new Date().toISOString(),
-          approvalExpiresAt: approval.data?.expires_at,
+          approvalExpiresAt: approval.data,
         },
       };
     },

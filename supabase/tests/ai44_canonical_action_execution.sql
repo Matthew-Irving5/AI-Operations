@@ -129,6 +129,12 @@ from public.execution_requests r join public.actions a on a.id=r.action_id where
 update public.approvals set expires_at=now()+interval '1 hour' where id='00000000-0000-4000-8000-000000001004';
 select is(public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)->>'kind','claimed','Current approval permits claim')
 from public.execution_requests where idempotency_key='ai85-request';
+set local role service_role;
+select ok(public.planner_approval_expiry(user_id,id)>now(),'Service can verify approval on a claimed request')
+ from public.execution_requests where idempotency_key='ai85-request';
+select is(public.planner_approval_expiry(gen_random_uuid(),id),null::timestamptz,'Wrong owner sees no approval')
+ from public.execution_requests where idempotency_key='ai85-request';
+reset role;
 savepoint planner_evidence;
 create function pg_temp.evidence(outcome text,provider text) returns uuid language sql as $$
  select public.record_planner_evidence(user_id,id,claim_token,outcome,provider)
