@@ -354,6 +354,23 @@ export async function getGoogleMailboxAccessToken(
   return { accessToken, connectionId: connection.id };
 }
 
+export async function plannerAccessToken(
+  database: SupabaseClient,
+  connectionId: string,
+  transport: typeof fetch,
+) {
+  const secret = await database.from("connection_credentials").select(
+    "encrypted_refresh_token",
+  ).eq("connection_id", connectionId).single().returns<CredentialRow>();
+  if (secret.error || !secret.data) {
+    throw new GoogleSyncError("credential_unavailable");
+  }
+  return getAccessToken(
+    await decryptRefreshToken(secret.data.encrypted_refresh_token),
+    transport,
+  );
+}
+
 export async function discoverGoogleSources(
   database: SupabaseClient,
   connectionId: string,
