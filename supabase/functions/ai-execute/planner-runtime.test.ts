@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import {
+  londonWeekday,
   readBusyWindow,
   registeredPlannerAdapters,
 } from "./planner-runtime.ts";
@@ -66,6 +67,15 @@ for (
     };
     const db = {
       rpc(name: string, args: Record<string, unknown>) {
+        if (name === "planner_approval_expiry") {
+          assert.deepEqual(args, { p_user: user, p_request: id });
+          return Promise.resolve({
+            data: mode === "expired"
+              ? "2000-01-01T00:00:00Z"
+              : "2099-01-01T00:00:00Z",
+            error: null,
+          });
+        }
         if (name === "record_planner_evidence") {
           assert.equal(args.p_provider, "object");
           records++;
@@ -121,16 +131,7 @@ for (
                 error: mode === "revoked" ? "missing" : null,
               });
             }
-            assert.equal(table, "approvals");
-            assert.equal(filters.decision, "approved");
-            return Promise.resolve({
-              data: {
-                expires_at: mode === "expired"
-                  ? "2000-01-01T00:00:00Z"
-                  : "2099-01-01T00:00:00Z",
-              },
-              error: null,
-            });
+            throw Error("unexpected table");
           },
         };
       },
@@ -205,4 +206,9 @@ Deno.test("bounded calendar query includes buffer and rejects incomplete or ambi
       }],
     }),
   );
+});
+
+Deno.test("London weekday selects one preference across midnight in BST", () => {
+  assert.equal(londonWeekday("2027-07-03T23:30:00Z"), 0);
+  assert.equal(londonWeekday("2027-01-02T23:30:00Z"), 6);
 });

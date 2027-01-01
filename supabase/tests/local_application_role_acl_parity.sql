@@ -98,6 +98,7 @@ WITH grants AS (
       to_regprocedure('public.append_owned_web_message(uuid,uuid,jsonb,text)'),
       to_regprocedure('public.planner_inverse_snapshot(uuid,uuid)'),
       to_regprocedure('public.record_planner_evidence(uuid,uuid,uuid,text,text)'),
+      to_regprocedure('public.planner_approval_expiry(uuid,uuid)'),
       to_regprocedure('public.record_worker_file_receipt(uuid,uuid,text)'),
       to_regprocedure('public.commit_mailbox_history(uuid,uuid,text,text,timestamptz,jsonb)'),
       to_regprocedure('public.commit_worker_inventory(uuid,uuid,uuid,jsonb,text)'),
