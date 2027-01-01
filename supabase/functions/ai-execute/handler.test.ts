@@ -101,3 +101,34 @@ Deno.test("ai-execute refuses outcomes for a different run", async () => {
   assertEquals(response.status, 500);
   assertEquals(await response.json(), { code: "invalid_execution_outcome" });
 });
+
+Deno.test("dispatch uses only authenticated, successful run identity", async () => {
+  const seen: string[] = [];
+  const invoke = createWorkflowExecutionHandler({
+    workerSecret: "fixture",
+    serviceRoleKey: "",
+    timingSafeEqual: (a, b) => a === b,
+    execute: (id) =>
+      Promise.resolve({ runId: id, outcome: "succeeded", reportId: runId }),
+    dispatchApprovedActions: (id) => {
+      seen.push(id);
+      return Promise.resolve();
+    },
+  });
+  const send = (body: unknown, secret: string) =>
+    invoke(
+      new Request("https://local.test/ai-execute", {
+        method: "POST",
+        headers: { "x-worker-secret": secret },
+        body: JSON.stringify(body),
+      }),
+    );
+  assertEquals((await send({ runId }, "invalid")).status, 401);
+  assertEquals(
+    (await send({ runId, adapter: "unexpected" }, "fixture")).status,
+    400,
+  );
+  assertEquals(seen, []);
+  assertEquals((await send({ runId }, "fixture")).status, 200);
+  assertEquals(seen, [runId]);
+});

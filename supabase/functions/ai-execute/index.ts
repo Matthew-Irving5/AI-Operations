@@ -1,3 +1,9 @@
+import { workflowRunStateSchema } from "@ai-operations/contracts";
+import { createActionExecutionStore } from "../../../packages/manager-core/src/action-execution.ts";
+import {
+  type ActionRegistry,
+  dispatchCanonicalAction,
+} from "./canonical-action-dispatcher.ts";
 // Edge bundle generation AI-266.
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { createWorkflowExecutionHandler } from "./handler.ts";
@@ -899,11 +905,48 @@ async function executeCanonicalRun(
   }
 }
 
+// Adapter owners register supported operations here only after their capability gates pass.
+const actionAdapters: ActionRegistry = new Map();
+async function dispatchApprovedActions(runId: string) {
+  const run = workflowRunStateSchema.parse(
+    await executionSource().loadRun(runId),
+  );
+  if (run.id !== runId || run.status !== "succeeded") {
+    throw new Error("action_run_mismatch");
+  }
+  const rows = await service.from("execution_requests").select(
+    "id,correlation_id,idempotency_key,channel,command_type",
+  )
+    .eq("workflow_run_id", runId).eq("user_id", run.userId).eq(
+      "status",
+      "queued",
+    ).eq("authority", "agent_proposal")
+    .order("created_at").limit(50);
+  if (rows.error) throw new Error("action_requests_unavailable");
+  for (const row of rows.data ?? []) {
+    if (!actionAdapters.has(row.command_type)) continue;
+    await dispatchCanonicalAction(
+      {
+        runId,
+        userId: run.userId,
+        requestId: row.id,
+        correlationId: row.correlation_id,
+        idempotencyKey: row.idempotency_key,
+        channel: row.channel,
+      },
+      service,
+      createActionExecutionStore,
+      actionAdapters,
+    );
+  }
+}
+
 Deno.serve(
   createWorkflowExecutionHandler({
     workerSecret: Deno.env.get("WORKER_SECRET") ?? "",
     serviceRoleKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
     execute: executeCanonicalRun,
+    dispatchApprovedActions,
     timingSafeEqual,
   }),
 );

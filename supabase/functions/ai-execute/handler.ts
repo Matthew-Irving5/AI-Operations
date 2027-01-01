@@ -6,6 +6,7 @@ import {
 export interface WorkflowExecutionHandlerDependencies {
   workerSecret: string;
   serviceRoleKey: string;
+  dispatchApprovedActions?(runId: string): Promise<void>;
   execute(runId: string): Promise<unknown>;
   timingSafeEqual(left: string, right: string): boolean;
 }
@@ -59,6 +60,20 @@ export function createWorkflowExecutionHandler(
       parsedOutcome.data.runId !== parsedRequest.data.runId
     ) {
       return json({ code: "invalid_execution_outcome" }, 500);
+    }
+    if (
+      parsedOutcome.data.outcome === "succeeded" &&
+      dependencies.dispatchApprovedActions
+    ) {
+      try {
+        await dependencies.dispatchApprovedActions(parsedRequest.data.runId);
+      } catch {
+        // The original run has already succeeded. Never resubmit the model or provider.
+        console.error(
+          "canonical_action_reconciliation_required",
+          parsedRequest.data.runId,
+        );
+      }
     }
     return json(parsedOutcome.data);
   };
