@@ -1,3 +1,4 @@
+import { routeGmailCommand } from "../../../packages/manager-core/src/gmail-command-router.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { z } from "npm:zod@4.6.6";
 import { verifySharedSecret } from "../_shared/auth-contract.ts";
@@ -97,7 +98,9 @@ export async function ingest(request: Request) {
           oauthEmail: mailbox,
           profileEmail,
         }, raw);
-        return parsed.ok ? parsed : null;
+        if (!parsed.ok) return null;
+        const route = routeGmailCommand(parsed, raw, mailbox);
+        return route ? { ...parsed, manager: route.manager } : null;
       },
       commit: async (next, expiry, messages) => {
         const saved = await db.rpc("commit_mailbox_history", {
@@ -107,13 +110,21 @@ export async function ingest(request: Request) {
           p_next: next,
           p_watch_expires_at: expiry,
           p_messages: messages.map((
-            { gmailMessageId, gmailThreadId, rfcMessageId, body, receivedAt },
+            {
+              gmailMessageId,
+              gmailThreadId,
+              rfcMessageId,
+              body,
+              receivedAt,
+              manager,
+            },
           ) => ({
             gmailMessageId,
             gmailThreadId,
             rfcMessageId,
             body,
             receivedAt,
+            manager,
             correlationId: crypto.randomUUID(),
           })),
         });

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 
 export const localSupabaseWorkspaceFiles = [
   'packages/manager-core/src/action-execution.ts',
+  'packages/manager-core/src/gmail-command-router.ts',
   'packages/contracts/src/agents.ts',
   'packages/contracts/src/action-policy.ts',
   'packages/contracts/src/career-opportunity-fit.ts',

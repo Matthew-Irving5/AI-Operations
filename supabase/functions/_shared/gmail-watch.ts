@@ -23,6 +23,7 @@ const watch = z.object({
   expiration: z.string().regex(/^[0-9]{13}$/),
 });
 type Accepted = {
+  manager?: string;
   gmailMessageId: string;
   gmailThreadId: string;
   rfcMessageId: string;
