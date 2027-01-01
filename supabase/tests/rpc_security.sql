@@ -69,6 +69,7 @@ insert into rpc_security_expected values
   ('public.planner_inverse_snapshot(uuid,uuid)', false, false, true),
   ('public.record_planner_evidence(uuid,uuid,uuid,text,text)', false, false, true),
   ('public.record_worker_file_receipt(uuid,uuid,text)', false, false, true),
+  ('public.worker_manifest_authority(uuid,uuid,uuid)', false, false, true),
   ('public.commit_mailbox_history(uuid,uuid,text,text,timestamptz,jsonb)', false, false, true),
   ('public.conversation_unread(uuid,uuid,uuid[],uuid[])', false, false, true),
   ('public.create_owned_conversation(uuid,public.conversation_origin_channel,text,text,uuid,text)', false, false, true),

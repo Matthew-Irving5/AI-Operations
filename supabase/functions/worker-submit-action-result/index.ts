@@ -55,7 +55,9 @@ Deno.serve(async (request) => {
   }
   if (
     body.success &&
-    !/^approved_(move|rename|quarantine|restore)$/.test(body.detail ?? "")
+    !/^approved_(move|rename|quarantine|purge_quarantine|restore)$/.test(
+      body.detail ?? "",
+    )
   ) {
     return json(
       { code: "verification_required", stage: "action_result" },

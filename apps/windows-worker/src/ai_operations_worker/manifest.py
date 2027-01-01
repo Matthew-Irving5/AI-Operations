@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
 class ActionType(StrEnum):
+    PURGE = "purge_quarantine"
     MOVE = "move"
     RENAME = "rename"
     RESTORE = "restore"
@@ -45,6 +46,9 @@ class ActionManifest:
         try:
             fields = {"version", "manifest_id", "approval_id", "execution_id", "plan_id",
                       "device_id", "expires_at", "action", "source", "destination", "precondition"}
+            purge = payload.get("action") == ActionType.PURGE.value
+            if purge:
+                fields = (fields - {"source", "destination"}) | {"quarantine_manifest_id"}
             if set(payload) != fields or type(payload["version"]) is not int or payload["version"] != 1:
                 raise ValueError
             for name in fields - {"version", "precondition"}:
@@ -66,8 +70,9 @@ class ActionManifest:
                 manifest_id=str(payload["manifest_id"]), approval_id=str(payload["approval_id"]),
                 execution_id=str(payload["execution_id"]), plan_id=str(payload["plan_id"]),
                 device_id=str(payload["device_id"]), expires_at=expiry.astimezone(UTC),
-                action=ActionType(str(payload["action"])), source=str(payload["source"]),
-                destination=str(payload["destination"]),
+                action=ActionType(str(payload["action"])),
+                source=str(payload["quarantine_manifest_id" if purge else "source"]),
+                destination=None if purge else str(payload["destination"]),
                 precondition=FilePrecondition(digest, int(nanos)),
             )
         except (KeyError, TypeError, ValueError) as error:

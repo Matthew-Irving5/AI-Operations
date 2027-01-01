@@ -44,5 +44,30 @@ select throws_ok($$select pg_temp.record_item('approved_restore',pg_temp.issue('
 select is(pg_temp.record_item('approved_restore',pg_temp.issue('restore','hold','original'))->>'inventoryVerified','true','Verified restoration');
 select ok((select restored_at is not null and restored_by is not null and purged_at is null from public.quarantine_items
  where manifest_id=current_setting('ai144.item')::uuid),'Receipt retained after restore');
+select set_config('ai145.item',pg_temp.issue('quarantine','new','retained')::text,true);
+select is(pg_temp.record_item('approved_quarantine',current_setting('ai145.item')::uuid)->>'success','true','Second object quarantined');
+create function pg_temp.issue_purge() returns uuid language plpgsql as $$
+declare mid uuid:=pg_temp.issue('purge_quarantine','unused','unused');
+begin
+ update public.worker_action_manifests set payload=(payload-'source'-'destination')||
+  jsonb_build_object('quarantine_manifest_id',current_setting('ai145.item')) where id=mid;
+ return mid;
+end $$;
+select throws_ok($$select pg_temp.record_item('approved_purge_quarantine',pg_temp.issue_purge())$$,
+ 'P0001','worker_purge_mismatch','Early purge rejected');
+update public.quarantine_items set quarantined_at=now()-interval '31 days',purge_after=now()-interval '1 day'
+ where manifest_id=current_setting('ai145.item')::uuid;
+select is(pg_temp.record_item('partial',pg_temp.issue_purge())->>'success','false','Unconfirmed rescan not successful');
+select ok((select purged_at is null from public.quarantine_items where manifest_id=current_setting('ai145.item')::uuid),'Partial does not mark absent');
+select set_config('ai145.purge',pg_temp.issue_purge()::text,true);
+set local role service_role;
+select is(public.worker_manifest_authority(current_setting('ai144.owner')::uuid,gen_random_uuid(),current_setting('ai144.device')::uuid),null::jsonb,'Unknown authority denied');
+select is(pg_temp.record_item('approved_purge_quarantine',current_setting('ai145.purge')::uuid)->>'inventoryVerified','true','Confirmed absence persisted');
+select is(pg_temp.record_item('approved_purge_quarantine',current_setting('ai145.purge')::uuid)->>'success','true','Replay stable');
+reset role;
+select is((select count(*) from public.audit_events where target_id=current_setting('ai145.purge') and action_type='worker_file_receipt'),1::bigint,'One permanent receipt audit');
+select ok((select purged_at is not null and restored_at is null from public.quarantine_items where manifest_id=current_setting('ai145.item')::uuid),'Retained quarantine tombstone');
+select throws_ok($$select pg_temp.record_item('approved_purge_quarantine',pg_temp.issue_purge())$$,
+ 'P0001','worker_purge_mismatch','Cannot purge the same origin twice');
 select * from finish();
 rollback;

@@ -8169,6 +8169,10 @@ export type Database = {
         Args: { p_end: string; p_sessions: Json; p_start: string };
         Returns: boolean;
       };
+      worker_manifest_authority: {
+        Args: { p_device: string; p_request: string; p_user: string };
+        Returns: Json;
+      };
     };
     Enums: {
       approval_decision: 'pending' | 'approved' | 'rejected' | 'expired';
