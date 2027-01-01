@@ -13,13 +13,13 @@ insert into public.actions(id,user_id,action_type,title,description,risk_class,s
 select '00000000-0000-4000-8000-000000001003','00000000-0000-0000-0000-000000000101',
   'google_task_create','Synthetic task','Fixture','low','approved',id,
   '00000000-0000-4000-8000-000000001001','00000000-0000-4000-8000-000000001002',
-  'approved','reminder_write',array['execute','write'],'ai85-request','{"title":"Test"}'
+  'approved','reminder_write',array['execute','write'],'ai85-request','{"operation":"google_task_create","idempotencyKey":"ai85-request","resourceId":"list","before":null,"after":{"title":"Test"},"providerObjectId":null}'
 from public.managers where code='personal';
 insert into public.approvals(id,user_id,action_id,decision,payload_hash,expires_at,decided_at)
 select '00000000-0000-4000-8000-000000001004',user_id,id,'approved',
   encode(sha256(convert_to(proposed_payload::text,'UTF8')),'hex'),now()+interval '1 hour',now()
 from public.actions where idempotency_key='ai85-request';
-create function pg_temp.enqueue(payload jsonb default '{"title":"Test"}',owner_id uuid default '00000000-0000-0000-0000-000000000101')
+create function pg_temp.enqueue(payload jsonb default '{"operation":"google_task_create","idempotencyKey":"ai85-request","resourceId":"list","before":null,"after":{"title":"Test"},"providerObjectId":null}',owner_id uuid default '00000000-0000-0000-0000-000000000101')
 returns uuid language sql as $$
   select public.queue_approved_action(owner_id,'00000000-0000-4000-8000-000000001003',
     '00000000-0000-4000-8000-000000001004','ai85-request',payload)
@@ -129,6 +129,19 @@ from public.execution_requests r join public.actions a on a.id=r.action_id where
 update public.approvals set expires_at=now()+interval '1 hour' where id='00000000-0000-4000-8000-000000001004';
 select is(public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)->>'kind','claimed','Current approval permits claim')
 from public.execution_requests where idempotency_key='ai85-request';
+savepoint planner_evidence;
+create function pg_temp.evidence(outcome text,provider text) returns uuid language sql as $$
+ select public.record_planner_evidence(user_id,id,claim_token,outcome,provider)
+ from public.execution_requests where idempotency_key='ai85-request'
+$$;
+select throws_ok($$select public.record_planner_evidence(user_id,id,gen_random_uuid(),'succeeded','abc')
+ from public.execution_requests where idempotency_key='ai85-request'$$,'P0001','planner_evidence_invalid','Foreign claim rejected');
+select throws_ok($$select pg_temp.evidence('succeeded',null)$$,'P0001','planner_evidence_invalid','Missing provider ID');
+select is(pg_temp.evidence('succeeded','abc'),pg_temp.evidence('succeeded','abc'),'Identical evidence replay');
+select throws_ok($$select pg_temp.evidence('succeeded','other')$$,'P0001','planner_evidence_conflict','Cannot replace provider ID');
+select is((select count(*) from planner_private.provider_evidence where provider_id='abc' and after_state->>'title'='Test'),1::bigint,'One confirmed snapshot');
+select ok(not has_schema_privilege('authenticated','planner_private','usage'),'Private evidence inaccessible');
+rollback to planner_evidence;
 savepoint after_dispatch;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal2"}',true);
 select throws_ok($$select public.cancel_queued_action(id) from public.execution_requests where idempotency_key='ai85-request'$$,

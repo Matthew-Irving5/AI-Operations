@@ -66,6 +66,7 @@ insert into rpc_security_expected values
   ('public.mark_instrumented_ai_call_submitted(uuid,text)', false, false, true),
   ('public.calculate_instrumented_ai_cost(uuid,bigint,bigint,bigint,integer,bigint,uuid)', false, false, true),
   ('public.append_owned_web_message(uuid,uuid,jsonb,text)', false, false, true),
+  ('public.record_planner_evidence(uuid,uuid,uuid,text,text)', false, false, true),
   ('public.record_worker_file_receipt(uuid,uuid,text)', false, false, true),
   ('public.commit_mailbox_history(uuid,uuid,text,text,timestamptz,jsonb)', false, false, true),
   ('public.conversation_unread(uuid,uuid,uuid[],uuid[])', false, false, true),
