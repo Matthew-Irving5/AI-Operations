@@ -96,6 +96,7 @@ WITH grants AS (
       to_regprocedure('public.commit_instrumented_ai_procurement_report_with_queue(uuid,text,uuid,uuid,integer,jsonb,jsonb,text,text,text,text,text,jsonb,jsonb,jsonb,numeric,bigint,bigint,bigint,bigint,jsonb,jsonb)'),
       -- AI-99 conversation creation is checked exactly by rpc_security.sql.
       to_regprocedure('public.append_owned_web_message(uuid,uuid,jsonb,text)'),
+      to_regprocedure('public.record_planner_evidence(uuid,uuid,uuid,text,text)'),
       to_regprocedure('public.record_worker_file_receipt(uuid,uuid,text)'),
       to_regprocedure('public.commit_mailbox_history(uuid,uuid,text,text,timestamptz,jsonb)'),
       to_regprocedure('public.commit_worker_inventory(uuid,uuid,uuid,jsonb,text)'),

@@ -7971,6 +7971,16 @@ export type Database = {
         };
         Returns: undefined;
       };
+      record_planner_evidence: {
+        Args: {
+          p_claim: string;
+          p_outcome: string;
+          p_provider: string;
+          p_request: string;
+          p_user: string;
+        };
+        Returns: string;
+      };
       record_worker_file_receipt: {
         Args: { p_device: string; p_manifest: string; p_outcome: string };
         Returns: Json;
