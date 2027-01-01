@@ -40,6 +40,8 @@ export type RegisteredAdapter = {
   accepts(parameters: Readonly<Record<string, unknown>>): boolean;
   execute(
     input: {
+      claimToken: string | null;
+      userId: string;
       parameters: Readonly<Record<string, unknown>>;
       idempotencyKey: string;
       requestId: string;
@@ -60,10 +62,19 @@ export async function dispatchCanonicalAction(
   const { runId, ...identity } = who;
   const rpc = createCanonicalActionRpc(client, who.userId, who.requestId);
   let loaded: unknown;
+  let claimToken: string | null = null;
   const store = createStore(async (name, args) => {
     const value = await rpc(name, args);
     if (name === "load_canonical_action_execution_request") {
       loaded = structuredClone(value);
+    }
+    if (name === "claim_canonical_action_execution") {
+      const claim = z.object({
+        kind: z.literal("claimed"),
+        claimToken: id,
+        attempt: z.literal(1),
+      }).safeParse(value);
+      if (claim.success) claimToken = claim.data.claimToken;
     }
     return value;
   });
@@ -85,6 +96,8 @@ export async function dispatchCanonicalAction(
   try {
     outcome = result.parse(
       await adapter.execute({
+        userId: who.userId,
+        claimToken,
         parameters: request.typedParameters,
         idempotencyKey: who.idempotencyKey,
         requestId: who.requestId,
