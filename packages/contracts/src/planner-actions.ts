@@ -12,6 +12,7 @@ const ordered = (v: Span) => Date.parse(v.startsAt) < Date.parse(v.endsAt);
 const event = z.strictObject({ title: key, ...span }).refine(ordered);
 const task = z.strictObject({ title: key, dueAt: time.nullable(), completed: z.boolean() });
 const base = {
+  reversesReceiptId: z.uuid().optional(),
   requestId: z.string().uuid(),
   idempotencyKey: z.string().trim().min(8).max(255),
   timezone: z.literal('Europe/London'),
@@ -69,6 +70,7 @@ export type PlannerAction = z.infer<typeof plannerActionSchema>;
 const contextSchema = z.strictObject({
   policy: canonicalActionPolicyInputSchema,
   approvedAction: plannerActionSchema,
+  inverseSnapshot: z.record(z.string(), z.unknown()).nullish(),
   now: time,
   approvalExpiresAt: time,
   selectedCalendarIds: z.array(key),
@@ -104,12 +106,24 @@ export function validatePlannerAction(value: unknown, trusted: unknown): Planner
   )
     throw new Error('planner_approval_invalid');
   if (
-    (policy.riskClass === 'high' ||
+    (action.reversesReceiptId !== undefined ||
+      policy.riskClass === 'high' ||
       policy.riskClass === 'critical' ||
       action.operation.endsWith('_delete')) &&
     (policy.channel !== 'web_chat' || !policy.freshAal2)
   )
     throw new Error('planner_fresh_web_aal2_required');
+  if (action.reversesReceiptId) {
+    if (!context.inverseSnapshot) throw new Error('planner_inverse_unavailable');
+    const inverse = plannerActionSchema.parse({
+      ...context.inverseSnapshot,
+      requestId: action.requestId,
+      idempotencyKey: action.idempotencyKey,
+      timezone: action.timezone,
+    });
+    if (JSON.stringify(inverse) !== JSON.stringify(action))
+      throw new Error('planner_inverse_mismatch');
+  }
   const selected = action.operation.startsWith('google_calendar_')
     ? context.selectedCalendarIds
     : context.selectedTaskListIds;
