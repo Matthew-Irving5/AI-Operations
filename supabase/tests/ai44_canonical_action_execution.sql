@@ -47,6 +47,50 @@ create trigger reject_queue before update on public.actions for each row execute
 select throws_ok('select pg_temp.enqueue()','P0001','synthetic_queue_failure','Second write failure');
 select is((select count(*) from public.execution_requests where idempotency_key='ai85-request'),0::bigint,'Earlier insert rolled back');
 drop trigger reject_queue on public.actions;
+-- Exercise a supported internal adapter separately from the ordinary Google task.
+savepoint reversible;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal2"}',true);
+insert into public.mfa_reauthentication_events(user_id,method)
+ values('00000000-0000-0000-0000-000000000101','totp');
+update public.actions set action_type='review_prompt_promotion',risk_class='high',
+  manager_id=(select id from public.managers where code='systems'),required_capability='prompt_model_config'
+  where idempotency_key='ai85-request';
+select pg_temp.enqueue();
+create function pg_temp.start_action(k text) returns text language plpgsql as $$
+declare r public.execution_requests;
+begin
+ select * into strict r from public.execution_requests where idempotency_key=k;
+ perform public.record_canonical_action_policy_decision(r.user_id,r.id,k,'sha256:'||repeat('b',64),
+   '{"decision":"allow","reason":"authorised","freshWebAal2Required":true}');
+ return public.claim_canonical_action_execution(r.user_id,r.id,k,'sha256:'||repeat('b',64))->>'kind';
+end $$;
+create function pg_temp.end_action(k text, outcome text, extra jsonb) returns text language sql as $$
+ select public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,claim_token,
+   jsonb_build_object('contractVersion',1,'userId',user_id,'executionRequestId',id,
+     'idempotencyKey',idempotency_key,'requestFingerprint',request_fingerprint,
+     'policyDecision','allow','authority',authority,'channel',channel,'correlationId',correlation_id,
+     'policyReason','authorised','actionId',action_id,'kind',outcome,'attempt',attempt_count,
+     'actionType',command_type,'summary','Synthetic result')||extra)->>'kind'
+ from public.execution_requests where idempotency_key=k
+$$;
+select is(pg_temp.start_action('ai85-request'),'claimed','Original operation claimed');
+select is(pg_temp.end_action('ai85-request','succeeded','{"reversalToken":"synthetic"}'),'persisted','Original effect confirmed');
+select set_config('ai96.original',(select id::text from public.execution_receipts where idempotency_key='ai85-request'),true);
+set local role authenticated;
+select is(public.request_canonical_action_reversal(current_setting('ai96.original')::uuid,'ai96-undo')->>'replayed','false','First undo');
+select is(public.request_canonical_action_reversal(current_setting('ai96.original')::uuid,'ai96-undo')->>'replayed','true','Duplicate undo');
+reset role;
+select is(pg_temp.start_action('ai96-undo'),'claimed','One reversal claim');
+savepoint before_outcome;
+select is(pg_temp.end_action('ai96-undo','partially_succeeded',jsonb_build_object(
+ 'reversesReceiptId',current_setting('ai96.original'),'errorCode','partial')),'persisted','Partial receipt persisted');
+select is((select status::text from public.actions where idempotency_key='ai85-request'),'reversible','Partial reversal leaves original effect intact');
+select is((select kind from public.execution_receipts where idempotency_key='ai85-request'),'succeeded','Original receipt unchanged');
+rollback to before_outcome;
+select is(pg_temp.end_action('ai96-undo','reversed',jsonb_build_object(
+ 'reversesReceiptId',current_setting('ai96.original'))),'persisted','Confirmed reversal persists separately');
+select is((select status::text from public.actions where idempotency_key='ai85-request'),'reversed','Only confirmed undo changes effect');
+rollback to reversible;
 set local role service_role;
 select lives_ok('select pg_temp.enqueue()','Service queues approved request');
 reset role;
@@ -59,6 +103,23 @@ from public.execution_requests r join public.actions a on a.id=r.action_id where
 select public.record_canonical_action_policy_decision(user_id,id,idempotency_key,
   'sha256:'||repeat('a',64),'{"decision":"allow","reason":"authorised"}')
 from public.execution_requests where idempotency_key='ai85-request';
+savepoint cancel_queued;
+select set_config('ai96.request',(select id::text from public.execution_requests where idempotency_key='ai85-request'),true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal1"}',true);
+set local role authenticated;
+select throws_ok($$select public.cancel_queued_action(current_setting('ai96.request')::uuid)$$,
+ 'P0001','aal2_verification_required','AAL1 cannot cancel');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal2"}',true);
+select is(public.cancel_queued_action(current_setting('ai96.request')::uuid),
+ public.cancel_queued_action(current_setting('ai96.request')::uuid),'Repeat cancellation returns same receipt');
+reset role;
+select is((select count(*) from public.execution_receipts where execution_request_id=current_setting('ai96.request')::uuid
+  and kind='cancelled'),1::bigint,'Single cancellation receipt');
+select is((select public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)->>'kind'
+ from public.execution_requests where idempotency_key='ai85-request'),'conflict','Cancelled operation cannot dispatch');
+select ok(r.status='cancelled' and r.attempt_count=0 and a.status='cancelled','No side effect')
+from public.execution_requests r join public.actions a on a.id=r.action_id where r.idempotency_key='ai85-request';
+rollback to cancel_queued;
 update public.approvals set expires_at=now() where id='00000000-0000-4000-8000-000000001004';
 select throws_ok($$select public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)
   from public.execution_requests where idempotency_key='ai85-request'$$,
@@ -68,6 +129,11 @@ from public.execution_requests r join public.actions a on a.id=r.action_id where
 update public.approvals set expires_at=now()+interval '1 hour' where id='00000000-0000-4000-8000-000000001004';
 select is(public.claim_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint)->>'kind','claimed','Current approval permits claim')
 from public.execution_requests where idempotency_key='ai85-request';
+savepoint after_dispatch;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal2"}',true);
+select throws_ok($$select public.cancel_queued_action(id) from public.execution_requests where idempotency_key='ai85-request'$$,
+ 'P0001','action_not_cancellable','Cannot cancel an already claimed operation');
+rollback to after_dispatch;
 update public.approvals set expires_at=now() where id='00000000-0000-4000-8000-000000001004';
 select throws_ok($query$
  select public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,claim_token,

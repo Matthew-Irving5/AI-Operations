@@ -88,6 +88,7 @@ WITH grants AS (
       to_regprocedure('public.complete_canonical_action_execution(uuid,uuid,text,text,uuid,jsonb)'),
       to_regprocedure('public.load_canonical_action_execution_request(uuid)'),
       to_regprocedure('public.load_prompt_promotion_target(uuid,integer)'),
+      to_regprocedure('public.cancel_queued_action(uuid)'),
       to_regprocedure('public.request_canonical_action_reversal(uuid,text)'),
       to_regprocedure('public.sync_procurement_research_run_status()'),
       to_regprocedure('public.create_procurement_revision_request(uuid,uuid,text,numeric,text,integer,text,jsonb,uuid)'),

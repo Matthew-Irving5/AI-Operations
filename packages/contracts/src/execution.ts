@@ -65,6 +65,8 @@ export const executionReceiptKindSchema = z.enum([
   'failed',
   'cancelled',
   'too_late_to_cancel',
+  'partially_succeeded',
+  'reversed',
 ]);
 
 export const attentionStatusSchema = z.enum([
@@ -205,7 +207,10 @@ export const executionReceiptSchema = z
   })
   .strict()
   .superRefine((receipt, context) => {
-    if (receipt.kind === 'failed' && receipt.errorCode === null) {
+    if (
+      (receipt.kind === 'failed' || receipt.kind === 'partially_succeeded') &&
+      receipt.errorCode === null
+    ) {
       context.addIssue({
         code: 'custom',
         message: 'failed_execution_receipt_requires_error_code',
