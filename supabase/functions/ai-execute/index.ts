@@ -1,3 +1,4 @@
+import { registeredPlannerAdapters } from "./planner-runtime.ts";
 import { workflowRunStateSchema } from "@ai-operations/contracts";
 import { createActionExecutionStore } from "../../../packages/manager-core/src/action-execution.ts";
 import {
@@ -906,7 +907,10 @@ async function executeCanonicalRun(
 }
 
 // Adapter owners register supported operations here only after their capability gates pass.
-const actionAdapters: ActionRegistry = new Map();
+const actionAdapters: ActionRegistry = registeredPlannerAdapters(
+  service,
+  (name) => Deno.env.get(name),
+);
 async function dispatchApprovedActions(runId: string) {
   const run = workflowRunStateSchema.parse(
     await executionSource().loadRun(runId),
