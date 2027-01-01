@@ -3,6 +3,7 @@
   "imports": {
     "@ai-operations/contracts": "../../packages/contracts/src/index.ts",
     "@ai-operations/observability": "../../packages/observability/src/index.ts",
+    "parse5": "npm:parse5@8.1.1",
     "zod": "npm:zod@4.6.6"
   }
 }

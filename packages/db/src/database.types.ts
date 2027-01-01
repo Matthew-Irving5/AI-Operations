@@ -7371,6 +7371,17 @@ export type Database = {
         };
         Returns: string;
       };
+      commit_mailbox_history: {
+        Args: {
+          p_connection_id: string;
+          p_messages: Json;
+          p_next: string;
+          p_previous: string;
+          p_user_id: string;
+          p_watch_expires_at: string;
+        };
+        Returns: number;
+      };
       commit_procurement_decision: {
         Args: {
           p_decision: Json;

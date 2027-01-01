@@ -130,6 +130,14 @@
       "rationale": "Starting the GitHub integration sync requires the authenticated owner and fresh MFA."
     },
     {
+      "slug": "gmail-ingest",
+      "authMode": "scheduler_secret",
+      "verifyJwt": false,
+      "principal": "Internal mailbox reconciliation scheduler",
+      "identitySource": "configured scheduler secret",
+      "rationale": "Only a trusted scheduler or authenticated internal relay can signal mailbox reconciliation."
+    },
+    {
       "slug": "google-connection-revoke",
       "authMode": "user_jwt_mfa_gate",
       "verifyJwt": true,

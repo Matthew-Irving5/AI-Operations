@@ -1,6 +1,10 @@
 project_id = "ai-operations-local"
 [functions.manager-list]
 verify_jwt = true
+[functions.gmail-ingest]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.scheduler-dispatch]
 verify_jwt = false
 [functions.job-worker]
