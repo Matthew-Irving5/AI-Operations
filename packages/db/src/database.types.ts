@@ -5858,6 +5858,8 @@ export type Database = {
           purged_at: string | null;
           quarantine_path_token: string;
           quarantined_at: string;
+          restored_at: string | null;
+          restored_by: string | null;
           sha256: string;
           user_id: string;
         };
@@ -5870,6 +5872,8 @@ export type Database = {
           purged_at?: string | null;
           quarantine_path_token: string;
           quarantined_at?: string;
+          restored_at?: string | null;
+          restored_by?: string | null;
           sha256: string;
           user_id: string;
         };
@@ -5882,6 +5886,8 @@ export type Database = {
           purged_at?: string | null;
           quarantine_path_token?: string;
           quarantined_at?: string;
+          restored_at?: string | null;
+          restored_by?: string | null;
           sha256?: string;
           user_id?: string;
         };
@@ -5896,6 +5902,13 @@ export type Database = {
           {
             foreignKeyName: 'quarantine_items_manifest_id_fkey';
             columns: ['manifest_id'];
+            isOneToOne: false;
+            referencedRelation: 'worker_action_manifests';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'quarantine_items_restored_by_fkey';
+            columns: ['restored_by'];
             isOneToOne: false;
             referencedRelation: 'worker_action_manifests';
             referencedColumns: ['id'];
@@ -7957,6 +7970,10 @@ export type Database = {
           p_step_code: string;
         };
         Returns: undefined;
+      };
+      record_worker_file_receipt: {
+        Args: { p_device: string; p_manifest: string; p_outcome: string };
+        Returns: Json;
       };
       request_canonical_action_reversal: {
         Args: { p_idempotency_key: string; p_original_receipt_id: string };

@@ -26,6 +26,11 @@ class StateStore:
         self._connection.execute(
             "create table if not exists pending_results (id integer primary key autoincrement, payload text not null)",
         )
+        self._connection.execute(
+            "create table if not exists file_receipts (manifest_id text primary key, "
+            "device text, approval text, operation text, original text, target text, "
+            "sha256 text, outcome text, reason text, restored_by text, inventory text)"
+        )
         self._connection.commit()
 
     def get(self, key: str) -> str | None:
@@ -66,3 +71,47 @@ class StateStore:
     def delete_result(self, result_id: int) -> None:
         self._connection.execute("delete from pending_results where id = ?", (result_id,))
         self._connection.commit()
+
+    def file_receipt(self, manifest_id: str) -> dict[str, str | None] | None:
+        cursor = self._connection.execute(
+            "select * from file_receipts where manifest_id=?", (manifest_id,),
+        )
+        row = cursor.fetchone()
+        return dict(zip((c[0] for c in cursor.description), row, strict=True)) if row else None
+
+    def claim_file(self, identity: tuple[str, ...], timestamp: str) -> bool:
+        with self._connection:
+            claimed = self._connection.execute(
+                "insert or ignore into completed_manifests values (?, ?)", (identity[0], timestamp),
+            )
+            if not claimed.rowcount:
+                return False
+            self._connection.execute(
+                "insert into file_receipts values (?,?,?,?,?,?,?,'pending','claimed',null,null)",
+                identity,
+            )
+        return True
+
+    def quarantine_origin(self, device: str, source: str, target: str, digest: str,
+                          approval: str) -> str | None:
+        row = self._connection.execute(
+            "select manifest_id from file_receipts where device=? and operation='quarantine' "
+            "and target=? and original=? and sha256=? and outcome='verified' "
+            "and restored_by is null and approval<>? order by rowid desc limit 1",
+            (device, source, target, digest, approval),
+        ).fetchone()
+        return str(row[0]) if row else None
+
+    def finish_file(self, manifest_id: str, outcome: str, reason: str, inventory: str,
+                    original_id: str | None) -> None:
+        with self._connection:
+            changed = self._connection.execute(
+                "update file_receipts set outcome=?, reason=?, inventory=? "
+                "where manifest_id=? and outcome='pending'",
+                (outcome, reason, inventory, manifest_id),
+            )
+            if changed.rowcount and original_id and outcome == "verified":
+                self._connection.execute(
+                    "update file_receipts set restored_by=? where manifest_id=? and restored_by is null",
+                    (manifest_id, original_id),
+                )
