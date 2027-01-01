@@ -1,8 +1,8 @@
 import {
   approvedWorkerPlan,
   manifestId,
+  purgeEligible,
   recentTotp,
-  workerAuthorityFields,
 } from "../_shared/worker-manifest.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.0";
 import { getAal2Identity } from "../_shared/auth-assurance.ts";
@@ -76,9 +76,11 @@ Deno.serve(async (request) => {
   if (!body.executionId || !recentTotp(accessToken, Date.now())) {
     return json({ code: "fresh_mfa_required" }, 403);
   }
-  const requestRow = await service.from("execution_requests").select(
-    workerAuthorityFields,
-  ).eq("id", body.executionId).eq("user_id", identity.user.id).maybeSingle();
+  const requestRow = await service.rpc("worker_manifest_authority", {
+    p_user: identity.user.id,
+    p_device: plan.data.device_id,
+    p_request: body.executionId,
+  });
   const approved = approvedWorkerPlan(
     {
       planId: plan.data.id,
@@ -89,6 +91,13 @@ Deno.serve(async (request) => {
     Date.now(),
   );
   if (!approved) return json({ code: "plan_authority_invalid" }, 403);
+  if (
+    !await purgeEligible(
+      approved,
+      () => Promise.resolve(requestRow.data?.retained),
+      Date.now(),
+    )
+  ) return json({ code: "purge_authority_invalid" }, 403);
   const { expires_at, approval_id, execution_id } = approved;
   const privateKey = Deno.env.get("WORKER_MANIFEST_PRIVATE_KEY_B64");
   if (!privateKey) return json({ code: "manifest_signing_unavailable" }, 503);

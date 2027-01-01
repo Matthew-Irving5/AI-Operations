@@ -48,6 +48,30 @@ select throws_ok('select pg_temp.enqueue()','P0001','synthetic_queue_failure','S
 select is((select count(*) from public.execution_requests where idempotency_key='ai85-request'),0::bigint,'Earlier insert rolled back');
 drop trigger reject_queue on public.actions;
 -- Exercise a supported internal adapter separately from the ordinary Google task.
+savepoint worker_scope;
+select set_config('ai145.device',gen_random_uuid()::text,true);
+insert into public.worker_devices(id,user_id,label,public_key_b64,paired_at,state)
+ values(current_setting('ai145.device')::uuid,'00000000-0000-0000-0000-000000000101','Synthetic','ai145-scope',now(),'online');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal2"}',true);
+insert into public.mfa_reauthentication_events(user_id,method)
+ values('00000000-0000-0000-0000-000000000101','totp');
+update public.actions set action_type='local_worker_manifest_mutation',risk_class='critical',
+ manager_id=(select id from public.managers where code='digital_estate'),required_capability='windows_worker_mutation',
+ required_permissions=array['execute'],proposed_payload=jsonb_build_object('deviceId',current_setting('ai145.device'),
+ 'planId',gen_random_uuid(),'actions',jsonb_build_array(jsonb_build_object('action','purge_quarantine',
+ 'quarantine_manifest_id',gen_random_uuid(),'precondition',jsonb_build_object('sha256',repeat('a',64),'modified_at_ns','1'))))
+ where idempotency_key='ai85-request';
+update public.approvals a set payload_hash=encode(sha256(convert_to(x.proposed_payload::text,'UTF8')),'hex')
+ from public.actions x where a.action_id=x.id and x.idempotency_key='ai85-request';
+select set_config('ai145.request',pg_temp.enqueue(proposed_payload)::text,true)
+ from public.actions where idempotency_key='ai85-request';
+set local role service_role;
+select is(public.worker_manifest_authority('00000000-0000-0000-0000-000000000101',current_setting('ai145.request')::uuid,
+ current_setting('ai145.device')::uuid)#>>'{approvals,decision}','approved','Service checks worker approval without table access');
+select is(public.worker_manifest_authority('00000000-0000-0000-0000-000000000101',current_setting('ai145.request')::uuid,
+ gen_random_uuid()),null::jsonb,'Worker authority cannot cross devices');
+reset role;
+rollback to worker_scope;
 savepoint reversible;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal2"}',true);
 insert into public.mfa_reauthentication_events(user_id,method)

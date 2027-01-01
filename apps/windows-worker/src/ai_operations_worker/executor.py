@@ -5,10 +5,11 @@ from __future__ import annotations
 import hashlib
 import re
 import stat
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .manifest import ActionManifest, ActionType
+from .purge import remove_retained
 from .state import StateStore
 
 
@@ -95,15 +96,33 @@ def execute_verified(manifest: ActionManifest, roots: tuple[Path, ...], quaranti
                 )
                 if not origin:
                     raise ValueError("restore_receipt_missing")
-            destination = execute(manifest, roots, quarantine_root)
-            moved = True
-            verified = (not Path(manifest.source).exists() and destination.is_file()
-                        and _digest(destination) == digest)
-            if not verified:
-                raise ValueError("inventory_mismatch")
-            state = "verified"
-            reason = "approved_" + manifest.action.value
-            inventory = "source_absent_target_verified"
+            if manifest.action is ActionType.PURGE:
+                path, quarantined = store.purge_target(
+                    manifest.source, manifest.device_id, manifest.approval_id, digest,
+                )
+                if (manifest.destination is not None or manifest.expires_at > now + timedelta(minutes=5)
+                        or datetime.fromisoformat(quarantined) + timedelta(days=30) > now):
+                    raise ValueError("purge_retention_or_scope_invalid")
+                retained = _within(Path(path), (quarantine_root,))
+                remove_retained(retained, manifest)
+                moved = True
+                # A bounded directory rescan distinguishes absence from a failed stat.
+                for index, entry in enumerate(retained.parent.iterdir()):
+                    if index >= 10000 or entry.name.casefold() == retained.name.casefold():
+                        raise ValueError("inventory_mismatch")
+                if not retained.parent.is_dir():
+                    raise ValueError("inventory_mismatch")
+                state, reason, inventory = "verified", "approved_purge_quarantine", "quarantine_absent"
+            else:
+                destination = execute(manifest, roots, quarantine_root)
+                moved = True
+                verified = (not Path(manifest.source).exists() and destination.is_file()
+                            and _digest(destination) == digest)
+                if not verified:
+                    raise ValueError("inventory_mismatch")
+                state = "verified"
+                reason = "approved_" + manifest.action.value
+                inventory = "source_absent_target_verified"
         except (ValueError, OSError) as error:
             state = "partial" if moved else "denied"
             reason = safe_reason(error) if isinstance(error, ValueError) else "filesystem_error"

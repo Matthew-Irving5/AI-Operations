@@ -1,7 +1,7 @@
 // Edge bundle generation AI-266.
 import {
   approvedWorkerPlan,
-  workerAuthorityFields,
+  purgeEligible,
 } from "../_shared/worker-manifest.ts";
 import { authenticateWorker, workerService } from "../_shared/worker-auth.ts";
 import { workerScanContextSchema } from "../_shared/worker-scan-context.ts";
@@ -173,11 +173,11 @@ Deno.serve(async (request) => {
         requestId,
       );
     }
-    const current = await workerService.from("execution_requests").select(
-      workerAuthorityFields,
-    )
-      .eq("user_id", auth.device.user_id).eq("id", signed.execution_id)
-      .maybeSingle();
+    const current = await workerService.rpc("worker_manifest_authority", {
+      p_user: auth.device.user_id,
+      p_device: auth.device.id,
+      p_request: signed.execution_id,
+    });
     const allowed = approvedWorkerPlan(
       { planId: row.plan_id, deviceId: auth.device.id, actions: plan.payload },
       current.data,
@@ -190,6 +190,25 @@ Deno.serve(async (request) => {
         requestId,
       );
     }
+    const purge = allowed.actions[0];
+    if (
+      (signed.action === "purge_quarantine" ||
+        purge?.action === "purge_quarantine") &&
+      (purge?.action !== "purge_quarantine" || signed.action !== purge.action ||
+        signed.quarantine_manifest_id !== purge.quarantine_manifest_id ||
+        signed.precondition?.sha256 !== purge.precondition.sha256 ||
+        signed.precondition?.modified_at_ns !==
+          purge.precondition.modified_at_ns)
+    ) {
+      return json({ code: "purge_binding_invalid" }, 403, requestId);
+    }
+    if (
+      !await purgeEligible(
+        allowed,
+        () => Promise.resolve(current.data?.retained),
+        Date.now(),
+      )
+    ) return json({ code: "purge_authority_invalid" }, 403, requestId);
   }
   return manifest.error
     ? json({ code: "poll_failed", stage: "poll" }, 500, requestId)

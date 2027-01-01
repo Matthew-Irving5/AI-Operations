@@ -1,6 +1,7 @@
 import {
   approvedWorkerPlan,
   manifestId,
+  purgeEligible,
   recentTotp,
 } from "./worker-manifest.ts";
 const now = Date.parse("2026-12-29T10:00:00Z");
@@ -96,5 +97,75 @@ Deno.test("worker retries use the same row key and MFA rejects future or stale p
     if (recentTotp(jwt, now) !== (age >= 0 && age <= 60)) {
       throw Error("freshness");
     }
+  }
+});
+
+Deno.test("purge is isolated, retained, separately approved and bound to verified quarantine", async () => {
+  const purge = {
+    action: "purge_quarantine",
+    quarantine_manifest_id: crypto.randomUUID(),
+    precondition: plan.actions[0]!.precondition,
+  };
+  const input = { ...plan, actions: [purge] };
+  const fresh = {
+    ...request,
+    typed_parameters: input,
+    actions: { ...request.actions, proposed_payload: input },
+    approvals: {
+      ...request.approvals,
+      decided_at: new Date(now - 5000).toISOString(),
+    },
+  };
+  const approved = approvedWorkerPlan(input, fresh, now);
+  if (!approved) throw Error("valid approval");
+  const prior = {
+    approval_id: crypto.randomUUID(),
+    action: "quarantine",
+    precondition: purge.precondition,
+  };
+  const row = {
+    purge_after: new Date(now - 10000).toISOString(),
+    sha256: purge.precondition.sha256,
+    restored_at: null,
+    purged_at: null,
+    worker_action_manifests: {
+      payload: prior,
+      execution_result: { inventoryVerified: true, success: true },
+    },
+  };
+  if (!await purgeEligible(approved, () => Promise.resolve(row), now)) {
+    throw Error("retained");
+  }
+  for (
+    const patch of [
+      { restored_at: "set" },
+      { purged_at: "set" },
+      { purge_after: new Date(now).toISOString() },
+      { sha256: "different" },
+      {
+        worker_action_manifests: {
+          ...row.worker_action_manifests,
+          payload: { ...prior, approval_id: request.approval_id },
+        },
+      },
+    ]
+  ) {
+    if (
+      await purgeEligible(
+        approved,
+        () => Promise.resolve({ ...row, ...patch }),
+        now,
+      )
+    ) throw Error("invalid purge");
+  }
+  for (const actions of [[purge, purge], [{ ...purge, source: "untrusted" }]]) {
+    const changed = { ...input, actions };
+    if (
+      approvedWorkerPlan(changed, {
+        ...fresh,
+        typed_parameters: changed,
+        actions: { ...fresh.actions, proposed_payload: changed },
+      }, now)
+    ) throw Error("invalid authority");
   }
 });

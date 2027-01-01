@@ -31,6 +31,9 @@ class StateStore:
             "device text, approval text, operation text, original text, target text, "
             "sha256 text, outcome text, reason text, restored_by text, inventory text)"
         )
+        self._connection.execute(
+            "create table if not exists purged_items (origin text primary key, receipt text unique not null)"
+        )
         self._connection.commit()
 
     def get(self, key: str) -> str | None:
@@ -92,11 +95,24 @@ class StateStore:
             )
         return True
 
+    def purge_target(self, origin: str, device: str, approval: str, digest: str) -> tuple[str, str]:
+        row = self._connection.execute(
+            "select f.target,c.completed_at from file_receipts f join completed_manifests c "
+            "on c.manifest_id=f.manifest_id where f.manifest_id=? and f.device=? and f.approval<>? "
+            "and f.sha256=? and f.operation='quarantine' and f.outcome='verified' "
+            "and f.restored_by is null and not exists(select 1 from purged_items where origin=f.manifest_id)",
+            (origin, device, approval, digest),
+        ).fetchone()
+        if not row:
+            raise ValueError("purge_receipt_missing")
+        return str(row[0]), str(row[1])
+
     def quarantine_origin(self, device: str, source: str, target: str, digest: str,
                           approval: str) -> str | None:
         row = self._connection.execute(
             "select manifest_id from file_receipts where device=? and operation='quarantine' "
             "and target=? and original=? and sha256=? and outcome='verified' "
+            "and manifest_id not in (select origin from purged_items) "
             "and restored_by is null and approval<>? order by rowid desc limit 1",
             (device, source, target, digest, approval),
         ).fetchone()
@@ -110,6 +126,11 @@ class StateStore:
                 "where manifest_id=? and outcome='pending'",
                 (outcome, reason, inventory, manifest_id),
             )
+            if changed.rowcount and outcome in ("verified", "partial"):
+                self._connection.execute(
+                    "insert into purged_items select original,manifest_id from file_receipts "
+                    "where manifest_id=? and operation='purge_quarantine'", (manifest_id,),
+                )
             if changed.rowcount and original_id and outcome == "verified":
                 self._connection.execute(
                     "update file_receipts set restored_by=? where manifest_id=? and restored_by is null",
