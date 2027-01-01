@@ -81,7 +81,7 @@ function fixture() {
         return { kind: 'persisted', receipt: saved };
     }
   };
-  return { ctx, calls, store: createActionExecutionStore(rpc) };
+  return { ctx, calls, store: createActionExecutionStore(rpc), saved: () => saved };
 }
 const success = {
   kind: 'succeeded',
@@ -148,4 +148,93 @@ it('rejects overlapping transitions and preserves the original claim', async () 
   await store.recordAttempt();
   await expect(store.prepare(identity)).rejects.toThrow('action_already_prepared');
   expect(await store.recordReceipt(success)).toMatchObject({ kind: 'persisted' });
+});
+
+function reversal() {
+  const f = fixture();
+  const original = {
+    id,
+    userId: id,
+    actionId: id,
+    actionType: 'review_prompt_promotion',
+    kind: 'succeeded',
+    reversalToken: 'synthetic-version',
+  };
+  Object.assign(f.ctx, {
+    originalReceipt: original,
+    freshWebAal2: true,
+    capabilities: [{ capabilityCode: 'prompt_model_config', permissions: ['execute', 'write'] }],
+  });
+  Object.assign(f.ctx.request, {
+    actionType: original.actionType,
+    riskClass: 'high',
+    executionMode: 'reverse',
+  });
+  Object.assign(f.ctx.executionRequest, {
+    commandType: original.actionType,
+    interpretingManagerCode: 'systems',
+    mechanism: 'internal',
+    requiredCapability: 'prompt_model_config',
+    typedParameters: { originalReceiptId: id },
+  });
+  return { ...f, original };
+}
+it.each(['reversed', 'failed', 'partially_succeeded', 'timeout'] as const)(
+  'records %s separately and never repeats a reversal',
+  async (outcome) => {
+    const f = reversal();
+    let calls = 0;
+    const adapter = {
+      actionType: 'review_prompt_promotion' as const,
+      canReverse: async () => true,
+      reverse: async () => {
+        calls++;
+        if (outcome === 'timeout') throw Error('private');
+        return outcome;
+      },
+    };
+    const first = await f.store.reverse(identity, adapter);
+    expect(first.kind).toBe('persisted');
+    expect(f.saved()).toMatchObject({
+      kind: outcome === 'timeout' ? 'waiting_for_dependency' : outcome,
+      reversesReceiptId: id,
+    });
+    expect(JSON.stringify(f.saved())).not.toContain('synthetic-version');
+    expect(f.original.kind).toBe('succeeded');
+    expect((await f.store.reverse(identity, adapter)).kind).toBe('replay');
+    expect(calls).toBe(1);
+  },
+);
+it('rejects unsupported or stale reversals before claiming', async () => {
+  for (const reason of ['stale', 'unsupported', 'owner', 'mfa']) {
+    const f = reversal();
+    if (reason === 'unsupported') f.original.actionType = 'google_task_create';
+    if (reason === 'owner') f.original.userId = other;
+    if (reason === 'mfa') f.ctx.freshWebAal2 = false;
+    const result = await f.store.reverse(identity, {
+      actionType: 'review_prompt_promotion',
+      canReverse: async () => reason !== 'stale',
+      reverse: async () => {
+        throw Error('must not run');
+      },
+    });
+    expect(['conflict', 'denied']).toContain(result.kind);
+    expect(f.calls).not.toContain('claim_canonical_action_execution');
+  }
+});
+
+it('checks adapter preconditions again after claiming and before mutation', async () => {
+  const f = reversal();
+  let checks = 0;
+  let mutations = 0;
+  await f.store.reverse(identity, {
+    actionType: 'review_prompt_promotion',
+    canReverse: async () => ++checks === 1,
+    reverse: async () => {
+      mutations++;
+      return 'reversed';
+    },
+  });
+  expect(mutations).toBe(0);
+  expect(f.saved()).toMatchObject({ kind: 'failed', reversesReceiptId: id });
 });

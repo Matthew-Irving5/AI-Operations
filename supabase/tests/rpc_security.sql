@@ -116,6 +116,7 @@ insert into rpc_security_expected values
   ('public.complete_canonical_action_execution(uuid,uuid,text,text,uuid,jsonb)', false, false, true),
   ('public.load_canonical_action_execution_request(uuid)', false, false, true),
   ('public.load_prompt_promotion_target(uuid,integer)', false, false, true),
+  ('public.cancel_queued_action(uuid)', false, true, false),
   ('public.request_canonical_action_reversal(uuid,text)', false, true, false);
 
 select ok(

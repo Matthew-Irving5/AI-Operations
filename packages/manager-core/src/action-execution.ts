@@ -31,7 +31,7 @@ const contextSchema = z.object({
   executionRequest: executionRequestSchema,
   request: z.object({
     actionType: canonicalActionTypeSchema,
-    executionMode: z.literal('execute'),
+    executionMode: z.enum(['execute', 'reverse']),
     channel: conversationChannelSchema,
     riskClass: canonicalActionPolicyInputSchema.shape.riskClass,
     approvalState: canonicalActionPolicyInputSchema.shape.approvalState,
@@ -42,6 +42,7 @@ const contextSchema = z.object({
       permissions: z.array(managerPermissionSchema),
     }),
   ),
+  originalReceipt: z.unknown().optional(),
   freshWebAal2: z.boolean(),
   standingPolicyPreauthorized: z.boolean().nullable(),
 });
@@ -138,6 +139,25 @@ function readReceipt(
     throw new Error('action_receipt_identity_mismatch');
   return receipt;
 }
+const reversibleReceipt = z.object({
+  id: z.uuid(),
+  userId: z.uuid(),
+  actionId: z.uuid(),
+  actionType: z.literal('review_prompt_promotion'),
+  kind: z.enum(['succeeded', 'partially_succeeded']),
+  reversalToken: z.string().trim().min(1).max(1000),
+});
+type ReversalInput = Readonly<{
+  originalReceiptId: string;
+  reversalToken: string;
+  idempotencyKey: string;
+}>;
+export interface ReversalAdapter {
+  actionType: 'review_prompt_promotion';
+  canReverse(input: ReversalInput): Promise<boolean>;
+  reverse(input: ReversalInput): Promise<'reversed' | 'failed' | 'partially_succeeded'>;
+}
+
 export function createActionExecutionStore(rpc: ActionRpc) {
   // No caller-supplied token or policy can replace a claim from this store.
   let active:
@@ -147,10 +167,11 @@ export function createActionExecutionStore(rpc: ActionRpc) {
         hash: string;
         channel: string;
         claim?: z.infer<typeof claimed>;
+        reverse?: ReversalInput;
       }
     | undefined;
   const steps = {
-    async prepare(identity: unknown) {
+    async prepare(identity: unknown, adapter?: ReversalAdapter) {
       if (active) throw new Error('action_already_prepared');
       active = undefined;
       const who = identitySchema.parse(identity);
@@ -168,6 +189,8 @@ export function createActionExecutionStore(rpc: ActionRpc) {
         ctx.request.channel !== who.channel ||
         r.commandType !== ctx.request.actionType
       )
+        return { kind: 'conflict' } as const;
+      if ((ctx.request.executionMode === 'reverse') !== Boolean(adapter))
         return { kind: 'conflict' } as const;
       const capability = ctx.capabilities.find((c) => c.capabilityCode === r.requiredCapability);
       const policy = evaluateCanonicalActionPolicy({
@@ -212,7 +235,30 @@ export function createActionExecutionStore(rpc: ActionRpc) {
       });
       if (saved !== true) return { kind: 'conflict' } as const;
       if (policy.decision !== 'allow') return { kind: 'denied', decision: policy } as const;
-      active = { request: r, args, hash, channel: who.channel };
+      let reverse: ReversalInput | undefined;
+      if (adapter) {
+        const original = reversibleReceipt.safeParse(ctx.originalReceipt);
+        if (
+          !original.success ||
+          original.data.actionType !== adapter.actionType ||
+          r.commandType !== adapter.actionType ||
+          r.userId !== original.data.userId ||
+          r.actionId !== original.data.actionId ||
+          r.typedParameters.originalReceiptId !== original.data.id ||
+          who.channel !== 'web_chat' ||
+          !ctx.freshWebAal2 ||
+          r.status !== 'queued' ||
+          r.authority === 'standing_policy'
+        )
+          return { kind: 'conflict' } as const;
+        reverse = Object.freeze({
+          originalReceiptId: original.data.id,
+          reversalToken: original.data.reversalToken,
+          idempotencyKey: r.idempotencyKey,
+        });
+        if (!(await adapter.canReverse(reverse))) return { kind: 'conflict' } as const;
+      }
+      active = { request: r, args, hash, channel: who.channel, ...(reverse ? { reverse } : {}) };
       return { kind: 'prepared' } as const;
     },
     async recordAttempt() {
@@ -238,7 +284,14 @@ export function createActionExecutionStore(rpc: ActionRpc) {
       if (!state?.claim) throw new Error('action_not_claimed');
       const detail = z
         .strictObject({
-          kind: z.enum(['succeeded', 'failed', 'waiting_for_dependency']),
+          kind: z.enum([
+            'succeeded',
+            'failed',
+            'waiting_for_dependency',
+            'reversed',
+            'partially_succeeded',
+          ]),
+          reversalToken: z.string().trim().min(1).max(1000).optional(),
           summary: z.string().trim().min(1).max(2000),
           errorCode: z
             .string()
@@ -247,7 +300,19 @@ export function createActionExecutionStore(rpc: ActionRpc) {
           resultReference: z.uuid().nullable(),
         })
         .parse(input);
-      if ((detail.kind === 'succeeded') !== (detail.errorCode === null))
+      if (
+        (detail.kind === 'reversed' && !state.reverse) ||
+        (detail.kind === 'succeeded' && state.reverse) ||
+        (detail.reversalToken &&
+          (state.reverse ||
+            state.request.commandType !== 'review_prompt_promotion' ||
+            detail.kind !== 'succeeded'))
+      )
+        throw new Error('invalid_action_reversal');
+      if (
+        (detail.kind === 'succeeded' || detail.kind === 'reversed') !==
+        (detail.errorCode === null)
+      )
         throw new Error('invalid_action_outcome');
       active = undefined;
       const r = state.request;
@@ -257,6 +322,7 @@ export function createActionExecutionStore(rpc: ActionRpc) {
           p_claim_token: state.claim.claimToken,
           p_receipt: {
             ...detail,
+            ...(state.reverse ? { reversesReceiptId: state.reverse.originalReceiptId } : {}),
             contractVersion: 1,
             userId: r.userId,
             executionRequestId: r.id,
@@ -298,6 +364,34 @@ export function createActionExecutionStore(rpc: ActionRpc) {
     }
   }
   return {
+    reverse: (identity: unknown, adapter: ReversalAdapter) =>
+      exclusive(async () => {
+        const prepared = await steps.prepare(identity, adapter);
+        if (prepared.kind !== 'prepared') return prepared;
+        const input = active?.reverse;
+        if (!input) throw new Error('action_reverse_not_prepared');
+        const claim = await steps.recordAttempt();
+        if (claim.kind !== 'claimed') return claim;
+        let kind: 'reversed' | 'failed' | 'partially_succeeded' | 'waiting_for_dependency';
+        try {
+          kind = !(await adapter.canReverse(input))
+            ? 'failed'
+            : z
+                .enum(['reversed', 'failed', 'partially_succeeded'])
+                .parse(await adapter.reverse(input));
+        } catch {
+          kind = 'waiting_for_dependency';
+        }
+        return steps.recordReceipt({
+          kind,
+          summary:
+            kind === 'reversed'
+              ? 'Reversal confirmed.'
+              : 'Reversal incomplete. Inspect original effect.',
+          errorCode: kind === 'reversed' ? null : 'reversal_' + kind,
+          resultReference: null,
+        });
+      }),
     prepare: (identity: unknown) => exclusive(() => steps.prepare(identity)),
     recordAttempt: () => exclusive(() => steps.recordAttempt()),
     recordReceipt: (input: unknown) => exclusive(() => steps.recordReceipt(input)),

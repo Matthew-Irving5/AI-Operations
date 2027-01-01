@@ -7177,6 +7177,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      cancel_queued_action: { Args: { p_request_id: string }; Returns: string };
       cancel_queued_run: { Args: { p_run_id: string; p_user_id: string }; Returns: boolean };
       career_radar_material_text: { Args: { p_text: string }; Returns: string };
       claim_canonical_action_execution: {
