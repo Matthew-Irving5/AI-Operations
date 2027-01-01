@@ -141,6 +141,19 @@ select is(pg_temp.evidence('succeeded','abc'),pg_temp.evidence('succeeded','abc'
 select throws_ok($$select pg_temp.evidence('succeeded','other')$$,'P0001','planner_evidence_conflict','Cannot replace provider ID');
 select is((select count(*) from planner_private.provider_evidence where provider_id='abc' and after_state->>'title'='Test'),1::bigint,'One confirmed snapshot');
 select ok(not has_schema_privilege('authenticated','planner_private','usage'),'Private evidence inaccessible');
+select is(public.complete_canonical_action_execution(user_id,id,idempotency_key,request_fingerprint,claim_token,
+ jsonb_build_object('contractVersion',1,'userId',user_id,'executionRequestId',id,
+ 'idempotencyKey',idempotency_key,'requestFingerprint',request_fingerprint,'policyDecision','allow',
+ 'authority',authority,'channel',channel,'correlationId',correlation_id,'policyReason','authorised',
+ 'actionId',action_id,'kind','succeeded','attempt',attempt_count,'actionType',command_type,
+ 'summary','Synthetic','resultReference',pg_temp.evidence('succeeded','abc')))->>'kind','persisted','Canonical receipt links readback')
+ from public.execution_requests where idempotency_key='ai85-request';
+select is(public.planner_inverse_snapshot(user_id,id),jsonb_build_object('operation','google_task_delete',
+ 'resourceId','list','providerObjectId','abc','before',jsonb_build_object('title','Test'),'after',null,
+ 'reversesReceiptId',id),'Inverse is bound to the exact verified object and receipt')
+ from public.execution_receipts where idempotency_key='ai85-request';
+select is(public.planner_inverse_snapshot(gen_random_uuid(),id),null::jsonb,'Other owner cannot see reversal')
+ from public.execution_receipts where idempotency_key='ai85-request';
 rollback to planner_evidence;
 savepoint after_dispatch;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000101","aal":"aal2"}',true);

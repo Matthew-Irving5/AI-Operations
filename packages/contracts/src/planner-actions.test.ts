@@ -118,3 +118,21 @@ it('cannot use completion to smuggle edits or submit an unapproved proposal', ()
     validatePlannerAction(action, { ...ctx, events: [{ ...self, resourceId: 'other' }] }),
   ).toThrow('planner_calendar_conflict');
 });
+
+it('binds compensating changes to the exact original receipt and fresh web approval', () => {
+  const inverse = { ...makeAction('google_task_delete', task, null), reversesReceiptId: id };
+  const ctx = { ...context(inverse), inverseSnapshot: inverse };
+  expect(validatePlannerAction(inverse, ctx)).toEqual(inverse);
+  expect(() => validatePlannerAction(inverse, context(inverse))).toThrow(
+    'planner_inverse_unavailable',
+  );
+  expect(() =>
+    validatePlannerAction(inverse, {
+      ...ctx,
+      inverseSnapshot: { ...inverse, providerObjectId: 'other' },
+    }),
+  ).toThrow('planner_inverse_mismatch');
+  expect(() =>
+    validatePlannerAction(inverse, { ...ctx, policy: { ...ctx.policy, freshAal2: false } }),
+  ).toThrow();
+});

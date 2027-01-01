@@ -7971,6 +7971,10 @@ export type Database = {
         };
         Returns: undefined;
       };
+      planner_inverse_snapshot: {
+        Args: { p_receipt: string; p_user: string };
+        Returns: Json;
+      };
       record_planner_evidence: {
         Args: {
           p_claim: string;

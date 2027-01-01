@@ -183,6 +183,15 @@ export function registeredPlannerAdapters(
           minimumBufferMinutes,
         );
       }
+      let inverseSnapshot: unknown = null;
+      if (action.reversesReceiptId) {
+        const original = await db.rpc("planner_inverse_snapshot", {
+          p_user: userId,
+          p_receipt: action.reversesReceiptId,
+        });
+        if (original.error || !original.data) deny();
+        inverseSnapshot = original.data;
+      }
       const approval = await db.from("approvals").select("expires_at").eq(
         "id",
         r.approvalId,
@@ -217,6 +226,7 @@ export function registeredPlannerAdapters(
             freshAal2: ctx.freshWebAal2,
           },
           approvedAction: action,
+          inverseSnapshot,
           selectedCalendarIds,
           selectedTaskListIds,
           minimumBufferMinutes,
