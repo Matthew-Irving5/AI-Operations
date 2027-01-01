@@ -53,13 +53,27 @@ Deno.serve(async (request) => {
       requestId,
     );
   }
-  const result = await service.from("worker_action_manifests").update({
-    consumed_at: new Date().toISOString(),
-    execution_result: { success: body.success, detail: body.detail ?? null },
-  }).eq("id", body.manifestId).eq("device_id", body.deviceId).is(
-    "consumed_at",
-    null,
-  ).gt("expires_at", new Date().toISOString()).select("plan_id").maybeSingle();
+  if (
+    body.success &&
+    !/^approved_(move|rename|quarantine|restore)$/.test(body.detail ?? "")
+  ) {
+    return json(
+      { code: "verification_required", stage: "action_result" },
+      400,
+      requestId,
+    );
+  }
+  const outcome = body.success
+    ? body.detail!
+    : body.detail === "inventory_unconfirmed" ||
+        body.detail === "manifest_reconciliation_required"
+    ? "partial"
+    : "denied";
+  const result = await service.rpc("record_worker_file_receipt", {
+    p_device: auth.device.id,
+    p_manifest: body.manifestId,
+    p_outcome: outcome,
+  });
   if (result.error || !result.data) {
     return json(
       { code: "manifest_unavailable", stage: "action_result" },
@@ -67,11 +81,9 @@ Deno.serve(async (request) => {
       requestId,
     );
   }
-  if (!body.success) {
-    await service.from("digital_plans").update({ status: "expired" }).eq(
-      "id",
-      result.data.plan_id,
-    ).eq("status", "approved");
-  }
-  return json({ accepted: true, stage: "action_result" }, 200, requestId);
+  return json(
+    { accepted: true, receipt: result.data, stage: "action_result" },
+    200,
+    requestId,
+  );
 });

@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from .config import WorkerEndpoint
-from .executor import execute
+from .executor import execute_verified, safe_reason
 from .identity import (
     create_or_load_private_key,
     load_secret,
@@ -145,28 +145,19 @@ class ControlPlaneClient:
                 )
                 if action.manifest_id != manifest_id:
                     raise ValueError("manifest_identity_mismatch")
-                if not self.state.mark_manifest_completed(action.manifest_id, datetime.now(UTC).isoformat()):
-                    raise ValueError("manifest_replayed")
-                execute(action, self.config.allowed_roots, self.config.quarantine_root)
-                result = {
-                    "deviceId": self.config.device_id, "manifestId": manifest_id,
-                    "success": True, "detail": "signed_action_completed",
-                }
-                try:
-                    return self.post("/worker-submit-action-result", result)
-                except OSError:
-                    self.state.queue_result(result)
-                    return {"manifest": manifest, "queued": True}
+                result = execute_verified(
+                    action, self.config.allowed_roots, self.config.quarantine_root, self.state,
+                )
             except ValueError as error:
                 result = {
                     "deviceId": self.config.device_id, "manifestId": manifest_id,
-                    "success": False, "detail": str(error),
+                    "success": False, "detail": safe_reason(error),
                 }
-                try:
-                    return self.post("/worker-submit-action-result", result)
-                except OSError:
-                    self.state.queue_result(result)
-                    return {"manifest": manifest, "queued": True}
+            try:
+                return self.post("/worker-submit-action-result", result)
+            except OSError:
+                self.state.queue_result(result)
+                return {"manifestId": manifest_id, "queued": True}
         return task
 
     def run_forever(self) -> None:
