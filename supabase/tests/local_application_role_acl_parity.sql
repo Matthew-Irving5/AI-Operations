@@ -100,6 +100,7 @@ WITH grants AS (
       to_regprocedure('public.record_planner_evidence(uuid,uuid,uuid,text,text)'),
       to_regprocedure('public.planner_approval_expiry(uuid,uuid)'),
       to_regprocedure('public.record_worker_file_receipt(uuid,uuid,text)'),
+      to_regprocedure('public.ingest_private_attachment(uuid,uuid,text,text,integer,text,text,text)'),
       to_regprocedure('public.worker_manifest_authority(uuid,uuid,uuid)'),
       to_regprocedure('public.commit_mailbox_history(uuid,uuid,text,text,timestamptz,jsonb)'),
       to_regprocedure('public.commit_worker_inventory(uuid,uuid,uuid,jsonb,text)'),

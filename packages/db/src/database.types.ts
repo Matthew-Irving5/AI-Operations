@@ -7789,6 +7789,19 @@ export type Database = {
         };
         Returns: Json;
       };
+      ingest_private_attachment: {
+        Args: {
+          p_environment: string;
+          p_filename: string;
+          p_message: string;
+          p_mime: string;
+          p_sha: string;
+          p_size: number;
+          p_user: string;
+          p_verified_key: string;
+        };
+        Returns: Json;
+      };
       is_allowed_aal2: { Args: Record<PropertyKey, never>; Returns: boolean };
       load_canonical_action_execution_request: {
         Args: { p_execution_request_id: string };
