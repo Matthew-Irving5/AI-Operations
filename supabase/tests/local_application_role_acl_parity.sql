@@ -65,6 +65,7 @@ WITH grants AS (
       to_regprocedure('public.owned_feedback_evaluations(uuid[])'),
       to_regprocedure('public.authorize_archive_download(text,uuid,uuid)'),
       to_regprocedure('public.owned_operations_queue(uuid)'),
+      to_regprocedure('public.owned_overview_attention()'),
       to_regprocedure('public.owned_delivery_state()'),
       to_regprocedure('public.current_recurring_cap()'),
       -- AI-131 recorder is checked against its exact grants in ai131_radar_observations.sql.
