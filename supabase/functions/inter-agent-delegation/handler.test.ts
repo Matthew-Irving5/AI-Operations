@@ -204,3 +204,66 @@ Deno.test("allows an idempotent provider retry after delegation has parked its s
     throw new Error("parked_source_retry_must_resolve_as_existing_request");
   }
 });
+
+Deno.test("Health scheduling passes only an owned typed handoff to Planner", async () => {
+  let saves = 0;
+  const handle = createInterAgentDelegationHandler({
+    isAuthorized: () => true,
+    loadSourceRun: () =>
+      Promise.resolve({
+        ...source,
+        managerCode: "health" as const,
+        routingPath: ["health" as const],
+      }),
+    authorizer: {
+      canDelegate: (from, to) =>
+        Promise.resolve(from === "health" && to === "personal"),
+    },
+    persistence: {
+      ...createPersistence(),
+      createAndQueueRequest: ({ request }) => {
+        if (
+          request.sourceManagerCode !== "health" ||
+          request.correlationId !== source.correlationId
+        ) throw Error("lineage");
+        saves++;
+        return Promise.resolve({
+          requestId: request.id,
+          destinationRunId: userId,
+          duplicate: false,
+        });
+      },
+    },
+  });
+  const constraints = {
+    operation: "google_task_create",
+    requestId: sourceRunId,
+    idempotencyKey: "schedule-check",
+    resourceId: "list",
+    timezone: "Europe/London",
+    providerObjectId: null,
+    before: null,
+    after: { title: "Rest", dueAt: null, completed: false },
+  };
+  const body = {
+    sourceRunId,
+    destinationManagerCode: "personal",
+    destinationWorkflowCode: "personal-on-demand-plan",
+    objective: "Schedule recovery",
+    requiredOutputContract: { kind: "planner_schedule_v1", constraints },
+  };
+  const invalid = await handle(
+    post({
+      ...body,
+      requiredOutputContract: {
+        kind: "planner_schedule_v1",
+        constraints: { ...constraints, reversesReceiptId: userId },
+      },
+    }),
+  );
+  if (invalid.status !== 422 || saves !== 0) throw Error("invalid_undo");
+  const valid = await handle(post(body));
+  if (valid.status !== 202 || Number(saves) !== 1) {
+    throw Error("scheduling_not_queued");
+  }
+});

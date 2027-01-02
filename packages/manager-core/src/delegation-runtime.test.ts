@@ -210,3 +210,50 @@ it('consumes an AI-14 reply only from the destination owner and resumes the sour
   ).rejects.toThrow('inter_agent_reply_owner_mismatch');
   expect(store.completeAndResume).toHaveBeenCalledTimes(1);
 });
+
+it.each(['health', 'travel'] as const)(
+  'binds %s scheduling constraints and duplicate identity to Planner',
+  async (sourceManagerCode) => {
+    const constraints = {
+      operation: 'google_task_create',
+      resourceId: 'tasks',
+      providerObjectId: null,
+      requestId: correlationId,
+      idempotencyKey: 'specialist-request',
+      timezone: 'Europe/London',
+      before: null,
+      after: { title: 'Pack', completed: false, dueAt: null },
+    };
+    const store = persistence();
+    const request = {
+      ...requestBase,
+      sourceManagerCode,
+      destinationManagerCode: 'personal' as const,
+      destinationWorkflowCode: 'personal-on-demand-plan',
+      requiredOutputContract: { kind: 'planner_schedule_v1', constraints },
+    };
+    const input = {
+      request,
+      routingPath: [sourceManagerCode],
+      sourceRunLineage: { id: runId, costRootRunId: rootRunId },
+      persistence: store,
+      authorizer: allowDelegation,
+    };
+    const first = await createAndQueueInterAgentRequest(input);
+    const second = await createAndQueueInterAgentRequest(input);
+    expect(first.request.idempotencyKey).toEqual(second.request.idempotencyKey);
+    expect(first.request.requiredOutputContract).toEqual(request.requiredOutputContract);
+    expect(first.request.sourceManagerCode).toBe(sourceManagerCode);
+    const invalid = {
+      ...request,
+      requiredOutputContract: {
+        kind: 'planner_schedule_v1',
+        constraints: { ...constraints, reversesReceiptId: correlationId },
+      },
+    };
+    await expect(createAndQueueInterAgentRequest({ ...input, request: invalid })).rejects.toThrow(
+      'inter_agent_request_scheduling_invalid',
+    );
+    expect(store.createAndQueueRequest).toHaveBeenCalledTimes(2);
+  },
+);
