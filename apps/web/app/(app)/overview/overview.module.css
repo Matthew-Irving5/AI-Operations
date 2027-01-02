@@ -1,0 +1,110 @@
+.home,
+.stack,
+.focus,
+.rows,
+.rows li {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.home,
+.columns {
+  gap: var(--space-8);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+}
+.header,
+.links {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.links {
+  justify-content: flex-start;
+  gap: var(--space-6);
+}
+.focus {
+  padding: var(--space-6);
+  background: var(--surface);
+  border: var(--border-width) solid var(--border-default);
+  border-inline-start: 4px solid var(--text-primary);
+  border-radius: var(--radius-md);
+}
+.meta,
+.links {
+  font-size: var(--text-meta-size);
+  color: var(--text-secondary);
+}
+.rows,
+.summary {
+  margin: 0;
+  padding: 0;
+}
+.rows {
+  list-style: none;
+  gap: 0;
+}
+.rows li {
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+.primary {
+  font-weight: 600;
+}
+.more {
+  justify-self: start;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  min-height: 44px;
+  cursor: pointer;
+}
+.summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 58rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .focus {
+    padding: var(--space-4);
+  }
+}
+
+.home a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.home a:hover,
+.home a:focus-visible {
+  text-decoration-thickness: 2px;
+}
+.columns > .stack {
+  gap: var(--space-8);
+}
+.rows li {
+  padding-block: var(--space-6);
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+@media (max-width: 58rem) {
+  .links a {
+    min-height: 44px;
+  }
+}

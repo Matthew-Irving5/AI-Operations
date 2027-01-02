@@ -7854,6 +7854,7 @@ export type Database = {
         Returns: { feedback_id: string; passed: boolean }[];
       };
       owned_operations_queue: { Args: { p_run_id?: string }; Returns: Json[] };
+      owned_overview_attention: { Args: Record<PropertyKey, never>; Returns: Json };
       owned_report_sections: { Args: { p_reports: string[] }; Returns: Json[] };
       production_onboarding_complete: { Args: { p_user_id: string }; Returns: boolean };
       promote_mobile_health_snapshot: {
