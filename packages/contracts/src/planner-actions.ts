@@ -154,3 +154,16 @@ export function validatePlannerAction(value: unknown, trusted: unknown): Planner
   }
   return action;
 }
+
+// Constraints describe the requested effect. They never confer approval or execution authority.
+export const schedulingHandoffSchema = z
+  .strictObject({
+    kind: z.literal('planner_schedule_v1'),
+    constraints: plannerActionSchema,
+  })
+  .refine(({ constraints }) =>
+    constraints.reversesReceiptId
+      ? constraints.operation === 'google_calendar_event_update' ||
+        constraints.operation === 'google_task_update'
+      : !constraints.operation.endsWith('_delete'),
+  );

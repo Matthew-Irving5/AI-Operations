@@ -1,6 +1,7 @@
 import {
   canTransitionInterAgentRequest,
   interAgentReplySchema,
+  schedulingHandoffSchema,
   interAgentRequestSchema,
   type InterAgentReply,
   type InterAgentRequest,
@@ -63,6 +64,18 @@ export async function createAndQueueInterAgentRequest(
     duplicate: boolean;
   }>
 > {
+  const draft = input.request;
+  if (draft.requiredOutputContract.kind === 'planner_schedule_v1') {
+    const contract = schedulingHandoffSchema.safeParse(draft.requiredOutputContract);
+    if (
+      !contract.success ||
+      !draft.sourceRunId ||
+      draft.destinationManagerCode !== 'personal' ||
+      draft.destinationWorkflowCode !== 'personal-on-demand-plan' ||
+      !['health', 'travel'].includes(draft.sourceManagerCode)
+    )
+      throw new Error('inter_agent_request_scheduling_invalid');
+  }
   const plan = await planInterAgentDelegation({
     request: input.request,
     routingPath: input.routingPath,

@@ -22,3 +22,9 @@ In an isolated staging environment, confirm the personal connection, selected te
 3. Check the receipt and reconcile each object before cleanup. Disable the flag. Remove only the synthetic records using the provider UI and retain redacted request IDs for failures.
 
 Calendar edits are restricted to managed, non-recurring events. Incomplete busy data fails closed. A stored snapshot is evidence, never permission to undo. A compensating operation requires its own authorisation.
+
+## Specialist scheduling
+
+Health and Travel use the existing inter-agent delegation endpoint with destination `personal`, workflow `personal-on-demand-plan` and required output contract `{kind: "planner_schedule_v1", constraints: <typed Planner action>}`. Use the normal request deadline for unresolved approvals. The source run supplies the owner and correlation. The proposed operation must match the stored constraints. Approval, selected resource, account and provider checks still apply. Only update compensation may reference an earlier verified receipt from a scheduling handoff.
+
+The child report is provisional. Its canonical execution receipt completes the handoff only with matching successful provider evidence. The initiating run receives the operation, status, receipt ID, correlation and confirmed provider ID in its delegation results. An uncertain outcome produces a reconciliation request and an attention item. Never repeat the write based on a missing reply.
