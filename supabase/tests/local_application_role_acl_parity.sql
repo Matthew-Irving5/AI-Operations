@@ -61,6 +61,7 @@ WITH grants AS (
       -- Current recurring cap read is checked in rpc_security.sql.
       to_regprocedure('public.commit_verified_health(uuid,text,jsonb)'),
       to_regprocedure('public.owned_conversation_sources(uuid,uuid[])'),
+      to_regprocedure('public.owned_digital_evidence()'),
       to_regprocedure('public.owned_report_sections(uuid[])'),
       to_regprocedure('public.owned_feedback_evaluations(uuid[])'),
       to_regprocedure('public.authorize_archive_download(text,uuid,uuid)'),

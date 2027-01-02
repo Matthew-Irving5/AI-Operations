@@ -900,8 +900,32 @@ export async function onDemandData(manager: 'travel' | 'procurement'): Promise<
   };
 }
 
-export async function digitalEstateData(): Promise<
+const digitalEvidence = z.object({
+  results: z.array(
+    z.object({
+      id: z.uuid(),
+      run_id: z.uuid().nullable(),
+      bytes: z.number().int().nonnegative().nullable(),
+      duplicates: z.number().int().nonnegative().nullable(),
+      findings: z.array(z.string()),
+    }),
+  ),
+  actions: z.array(
+    z.object({
+      id: z.uuid(),
+      scan_id: z.uuid(),
+      task: z.uuid().nullable(),
+      operation: z.string().nullable(),
+      state: z.string(),
+      consumed_at: z.string().nullable(),
+      restored_by: z.uuid().nullable(),
+      purge_after: z.string().nullable(),
+    }),
+  ),
+});
+export async function digitalEstateData(includeEvidence = false): Promise<
   Readonly<{
+    evidence: z.infer<typeof digitalEvidence> | null;
     scans: PageData<z.infer<typeof digitalScanSchema>[]>;
     devices: PageData<z.infer<typeof workerDeviceSchema>[]>;
     summary: Readonly<{
@@ -946,8 +970,10 @@ export async function digitalEstateData(): Promise<
       client
         .from('digital_scans')
         .select('id', { count: 'exact', head: true })
-        .not('status', 'in', '(complete,cancelled)'),
+        .in('status', ['queued', 'running', 'waiting_for_device']),
     ]);
+  const proof = includeEvidence ? await client.rpc('owned_digital_evidence') : null;
+  const evidence = digitalEvidence.safeParse(proof?.data).data ?? null;
   const summary = {
     pairedDevices: pairedCount.count ?? 0,
     totalScans: totalScanCount.count ?? 0,
@@ -960,6 +986,7 @@ export async function digitalEstateData(): Promise<
         ? { data: [], error: 'Digital scans could not be loaded.' }
         : parsedRows(scans.data, z.array(digitalScanSchema)),
       devices: { data: [], error: 'Worker devices could not be loaded.' },
+      evidence,
       summary,
       generatedAt,
     };
@@ -1000,6 +1027,7 @@ export async function digitalEstateData(): Promise<
     devices: parsedDevices.success
       ? { data: parsedDevices.data, error: null }
       : { data: [], error: 'Worker device health could not be loaded.' },
+    evidence,
     summary,
     generatedAt,
   };
