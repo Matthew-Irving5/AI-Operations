@@ -7849,6 +7849,7 @@ export type Database = {
           sent_at: string;
         }[];
       };
+      owned_digital_evidence: { Args: Record<PropertyKey, never>; Returns: Json };
       owned_feedback_evaluations: {
         Args: { p_feedback_ids: string[] };
         Returns: { feedback_id: string; passed: boolean }[];

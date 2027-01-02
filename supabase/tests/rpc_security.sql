@@ -17,6 +17,7 @@ insert into rpc_security_expected values
   ('public.is_allowed_aal2()', false, true, false),
   ('public.commit_verified_health(uuid,text,jsonb)', false, false, true),
   ('public.owned_conversation_sources(uuid,uuid[])', false, true, false),
+  ('public.owned_digital_evidence()', false, true, false),
   ('public.owned_report_sections(uuid[])', false, true, false),
   ('public.owned_feedback_evaluations(uuid[])', false, true, false),
   ('public.authorize_archive_download(text,uuid,uuid)', false, true, false),
